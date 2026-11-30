@@ -176,3 +176,206 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
 #bb-mascot[data-mode="bots"] .bb-code { opacity: 1; transform: none; }
 /* Bots: drop core "Scheduled jobs" rail (bot-panel has cron jobs) + its sash */
 [data-tree-split] > div:has(> [data-tree-group] [data-pane-tab-id="hermes-bots:routines"]) { display: none !important; }
+
+/* ── Pinned top strip (#bb-pinned-bar): lead bot + pinned group tiles (mockup .pinned) ── */
+#bb-pinned-bar {
+  display: flex; align-items: flex-start; justify-content: center; flex-wrap: wrap;
+  gap: 8px; padding: 10px 10px 8px;
+}
+#bb-pinned-bar:not([data-bb-multi]) #bb-hero {
+  width: 100%; margin: 0; padding: 12px 0 14px;
+}
+#bb-pinned-bar[data-bb-multi] {
+  justify-content: center; gap: 14px; padding: 12px 10px 14px;
+  border-bottom: 1px solid var(--mg-hairline); margin-bottom: 6px;
+}
+#bb-pinned-bar[data-bb-multi] #bb-hero,
+#bb-pinned-bar .bb-pinned-group {
+  width: 72px; margin: 0; padding: 6px 2px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  background: transparent; border: 0; border-radius: var(--mg-r-card) !important;
+  cursor: pointer;
+}
+#bb-pinned-bar[data-bb-multi] #bb-hero .bb-hero-face,
+#bb-pinned-bar .bb-pinned-group .bb-pg-face {
+  display: grid; place-items: center; width: 62px; height: 62px;
+  transition: transform var(--mg-dur-3) var(--mg-ease-spring);
+}
+#bb-pinned-bar .bb-pinned-group:hover .bb-pg-face { transform: translateY(-2px) scale(1.05); }
+#bb-pinned-bar .bb-pinned-group:active .bb-pg-face { transform: scale(.96); transition-duration: var(--mg-dur-1); }
+#bb-pinned-bar .bb-pinned-group .bb-pg-name {
+  max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--mg-fs-ui); font-weight: 500; color: var(--mg-text-2);
+  transition: color var(--mg-dur-1) var(--mg-ease-out);
+}
+#bb-pinned-bar .bb-pinned-group:hover .bb-pg-name,
+#bb-pinned-bar .bb-pinned-group[data-active] .bb-pg-name { color: var(--mg-text); }
+
+/* ── 2x2 Bloub cluster, custom group photo & badge ── */
+.bb-cluster {
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+  place-items: center; gap: 1px; line-height: 0; pointer-events: none;
+}
+.bb-cluster-cell { display: grid; place-items: center; width: 100%; height: 100%; }
+.bb-group-photo {
+  display: block; border-radius: 9999px; object-fit: cover; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--mg-hairline-strong);
+}
+.bb-group-badge {
+  display: grid; place-items: center; border-radius: 9999px; pointer-events: none;
+  font-weight: 600; color: #111; letter-spacing: -.02em;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+/* ── Group rows in sidebar ── */
+[data-bb-group-pinned-src] { display: none !important; }
+[data-bb-group-row] {
+  position: relative; padding-top: 8px !important; padding-bottom: 8px !important;
+  gap: 13px !important; border-radius: var(--mg-r-button) !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-bb-group-row] [data-bb-group-ic] {
+  width: var(--mg-bot-face, 46px) !important; height: var(--mg-bot-face, 46px) !important;
+  flex: none !important; display: grid !important; place-items: center !important;
+}
+[data-bb-group-row] [data-bb-group-ic] > :not(.bb-group-slot) { display: none !important; }
+[data-bb-group-row] .bb-group-slot {
+  display: grid; place-items: center; width: var(--mg-bot-face, 46px); height: var(--mg-bot-face, 46px);
+  transition: transform var(--mg-dur-3) var(--mg-ease-spring);
+}
+[data-bb-group-row]:hover .bb-group-slot { transform: scale(1.06); }
+[data-bb-group-row] [data-avatar-stack] { display: none !important; }
+[data-bb-group-row] .bb-group-pin {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 24px; height: 24px; border-radius: var(--mg-r-tag);
+  display: grid; place-items: center;
+  background: var(--mg-raised); color: var(--mg-text-3); border: 1px solid var(--mg-hairline-strong);
+  opacity: 0; pointer-events: none; cursor: pointer;
+  transition: opacity var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), background-color var(--mg-dur-1) var(--mg-ease-out);
+}
+[data-bb-group-row]:hover .bb-group-pin,
+[data-bb-group-row] .bb-group-pin:focus-visible { opacity: 1; pointer-events: auto; }
+[data-bb-group-row] .bb-group-pin:hover { background: var(--mg-raised-2); color: var(--mg-text); }
+[data-bb-group-row] .bb-group-pin[data-bb-on] { color: var(--mg-text); }
+
+/* ── Group chat customizer popover ── */
+#bb-group-cust {
+  position: fixed; z-index: 9999; width: 252px; padding: 11px;
+  border-radius: 14px; background: var(--mg-raised); border: 1px solid var(--mg-hairline-strong);
+  display: flex; flex-direction: column; gap: 10px; font-family: var(--mg-font);
+}
+#bb-group-cust .bb-gc-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 500; color: var(--mg-text-2);
+}
+#bb-group-cust .bb-gc-link {
+  border: 0; background: transparent; padding: 0; font-size: 12px; font-weight: 500;
+  color: var(--mg-text-2); cursor: pointer;
+}
+#bb-group-cust .bb-gc-link:hover { color: var(--mg-text); }
+#bb-group-cust .bb-gc-input {
+  width: 100%; height: 30px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--mg-hairline-strong); background: var(--mg-surface);
+  color: var(--mg-text); font-size: 12.5px; outline: none;
+}
+#bb-group-cust .bb-gc-input:focus { border-color: var(--mg-hairline-bold); }
+#bb-group-cust .bb-gc-seg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px;
+  border-radius: 9px; background: var(--mg-surface); border: 1px solid var(--mg-hairline);
+}
+#bb-group-cust .bb-gc-seg-btn {
+  height: 24px; border: 0; border-radius: 6px; background: transparent;
+  font-size: 11.5px; font-weight: 500; color: var(--mg-text-3); cursor: pointer;
+}
+#bb-group-cust .bb-gc-seg-btn.on { background: var(--mg-raised-2); color: var(--mg-text); }
+#bb-group-cust .bb-gc-colors {
+  display: grid; grid-template-columns: repeat(6, 20px); justify-content: space-between; gap: 7px;
+}
+#bb-group-cust .bb-gc-color {
+  width: 20px; height: 20px; border-radius: 9999px !important; border: 0; padding: 0; cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--mg-hairline-strong);
+  transition: transform var(--mg-dur-1) var(--mg-ease-out);
+}
+#bb-group-cust .bb-gc-color:hover { transform: scale(1.14); }
+#bb-group-cust .bb-gc-color.on { box-shadow: 0 0 0 2px var(--mg-raised), 0 0 0 3.5px var(--mg-primary); }
+#bb-group-cust .bb-gc-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+#bb-group-cust .bb-gc-btn {
+  flex: 1; height: 28px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--mg-hairline-strong); background: var(--mg-raised-2);
+  color: var(--mg-text-2); font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+#bb-group-cust .bb-gc-btn:hover { background: var(--mg-active); color: var(--mg-text); }
+#bb-group-cust .bb-gc-btn.on { border-color: var(--mg-hairline-bold); color: var(--mg-text); }
+
+/* ── Group chat workspace: Monograph flat header, clickable member chips, right-aligned user bubble ── */
+[data-bb-group-header] {
+  background: var(--mg-canvas, var(--mg-surface)) !important;
+  border-bottom: 1px solid var(--mg-hairline) !important;
+  padding-top: 10px !important; padding-bottom: 10px !important;
+}
+[data-bb-group-header] .bb-gh-av {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; margin: 0 4px 0 2px;
+  border: 0; border-radius: 9999px; background: transparent; cursor: pointer;
+  transition: transform var(--mg-dur-2) var(--mg-ease-spring);
+}
+[data-bb-group-header] .bb-gh-av:hover { transform: scale(1.08); }
+[data-bb-group-header] .bb-gh-btn {
+  width: 28px; height: 28px; border: 0; border-radius: 9999px !important;
+  display: grid; place-items: center; background: var(--mg-raised); color: var(--mg-text-2);
+  cursor: pointer; margin-right: 4px;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+[data-bb-group-header] .bb-gh-btn:hover { background: var(--mg-raised-2); color: var(--mg-text); }
+[data-bb-group-header] .bb-gh-btn[data-bb-on] { background: var(--mg-active); color: var(--mg-text); }
+[data-bb-group-header] [data-member-status] {
+  max-width: 210px !important; height: 26px !important; padding: 0 10px 0 4px !important;
+  border-radius: 9999px !important; background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline) !important; cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+}
+[data-bb-group-header] [data-member-status]:hover {
+  background: var(--mg-raised-2) !important; border-color: var(--mg-hairline-strong) !important;
+}
+[data-bb-group-header] [data-member-status="working"] {
+  border-color: color-mix(in srgb, #3fb26b 45%, var(--mg-hairline)) !important;
+}
+[data-bb-group-header] [data-member-status="failed"],
+[data-bb-group-header] [data-member-status="unavailable"] {
+  border-color: color-mix(in srgb, #e5534b 40%, var(--mg-hairline)) !important;
+}
+
+/* Group messages: user bubble on the right (mockup .msg.user), clean member rows & error notices */
+[data-room-message="user"] {
+  flex-direction: row-reverse !important; justify-content: flex-start !important;
+}
+[data-room-message="user"] > div:first-child { display: none !important; }
+[data-room-message="user"] > div:nth-child(2) {
+  display: flex; flex-direction: column; align-items: flex-end;
+}
+[data-room-message="user"] [data-selectable-text] {
+  background: var(--mg-raised) !important; border: 1px solid var(--mg-hairline-strong) !important;
+  border-radius: 16px !important; padding: 9px 14px !important; max-width: 78% !important;
+}
+[data-room-message="member"] {
+  padding-top: 10px !important; padding-bottom: 10px !important;
+}
+[data-room-notice] {
+  margin: 4px 0 !important; padding: 8px 12px !important; border-radius: var(--mg-r-card) !important;
+  background: var(--mg-raised) !important; border: 1px solid var(--mg-hairline) !important;
+}
+[data-room-notice] > div:nth-child(2) { color: var(--mg-text-2) !important; line-height: 1.45 !important; }
+[data-room-typing] > div:nth-child(2) {
+  background: var(--mg-raised) !important; border: 1px solid var(--mg-hairline) !important;
+  border-radius: 9999px !important;
+}
+[data-room-cycle] {
+  font-size: 11.5px !important; color: var(--mg-text-3) !important; padding-bottom: 6px !important;
+}
+[data-slot="room-composer-surface"] {
+  background: var(--mg-raised) !important; border: 1px solid var(--mg-hairline-strong) !important;
+  border-radius: 18px !important; box-shadow: none !important;
+}
+[data-slot="room-composer-surface"]:focus-within {
+  border-color: var(--mg-hairline-bold) !important; box-shadow: none !important;
+}

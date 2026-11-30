@@ -57,7 +57,12 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 - **Click** pins/unpins the popover open (`Esc` or outside click closes it); clicking a provider name or right-clicking opens Settings.
 - Automatically deduplicates shared OAuth accounts (e.g. `anthropic` + `claude-subscription-directsdk-experimental`) and discovers quota-bearing accounts across profiles once on startup.
 
-### 6. Performance & developer tooling
+### 6. Group Chats: pinning, 2×2 Bloub clusters, customizer & workspace polish (`extras/desktop-plugins/bloub-bots/plugin.js`, `src/css/addons/bots.css`)
+- **Pin group chats to top:** pin any group chat (from its hover pin button on the sidebar row, the room header, or its customizer) so it appears right beside your lead bot in the top pinned strip (`#bb-pinned-bar`) with a **2×2 cluster of real Bloub avatars** (or custom photo/badge), inspired by the mockup's `.pinned` strip. Also fixes right-click on group rows so native context menus are never swallowed.
+- **Group customization popover:** click the group avatar or palette button in the room header (or right-click a pinned group tile) to customize the display name, avatar style (**Bloubs 2×2 cluster**, **colour Badge**, or **uploaded 256×256 WebP photo**), accent colour, and pin state.
+- **Polished group workspace:** compact clickable member status chips (`max-width: 210px`, click any member pill to insert `@member ` into the room composer), right-aligned user bubbles matching 1:1 Monograph chats, framed error/notice cards, and a flat hairline composer.
+
+### 7. Performance & developer tooling
 - Eliminated idle DOM churn and forced synchronous layouts across `bloub-bots`, `bot-panel`, and `35-usage-limits.js` (memoized render signatures, cached SVG sizes and scroll containers, single `<style id="bp-styles">` injection outside React render, background query polling disabled).
 - Added `npm run install-full` (`scripts/install-full.mjs`) to build the full add-on bundle (`bots` + `owner-rows`), syntax-check all three plugins, and hot-reload install them in-place into `~/.hermes/desktop-plugins/`.
 - Added unit tests in `test/profiles.test.mjs` and `test/usage-limits.test.mjs`.

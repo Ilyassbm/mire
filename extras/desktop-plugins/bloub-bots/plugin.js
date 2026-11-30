@@ -620,7 +620,10 @@ function visibleAdd() {
 // unreliable — the Sessions/Bots strip is hidden). Sessions keeps the shell menu.
 function rosterTarget(t) {
   if (!(t instanceof Element)) return null
-  if (t.closest('[data-roster-key], [data-slot="bots-section-heading"], #bb-hero, [role="menu"], input, textarea')) return null
+  if (t.closest('[data-roster-key], [data-bb-group-row], [data-slot="bots-section-heading"], #bb-hero, #bb-pinned-bar, .bb-pinned-group, [role="menu"], input, textarea')) return null
+  // Never steal right-clicks from native group-chat rows or action buttons inside the roster.
+  const btn = t.closest('button')
+  if (btn && (btn.querySelector('.codicon-organization, [data-avatar-stack]') || btn.closest('[data-slot="bots-roster"]'))) return null
   const v = visibleAdd()
   return v && v.host.contains(t) ? { add: v.add, zone: v.host } : null
 }
@@ -743,15 +746,401 @@ function renderPicker() {
   }
 }
 
-// ---- Bots pane: primary bot as a big head on top, team listed below ----
+// ---- Group chats: pin to top, 2x2 Bloub cluster, customizer & workspace polish ----
+const GROUP_PREFS_KEY = 'hermes.plugin.bloub-bots.groups-v1'
+let groupPrefs = {}
+const groupRowAvs = new WeakMap() // row -> { sig, avs: [] }
+const pinnedGroupStates = new Map() // groupName -> { sig, avs: [] }
+let roomHeaderAvs = { sig: '', avs: [] }
+let groupCustEl = null
+let groupCustCleanup = null
+
+function loadGroupPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GROUP_PREFS_KEY) || 'null')
+    groupPrefs = raw && typeof raw === 'object' ? raw : {}
+  } catch { groupPrefs = {} }
+}
+function saveGroupPrefs() {
+  try { localStorage.setItem(GROUP_PREFS_KEY, JSON.stringify(groupPrefs)) } catch {}
+}
+function getGroupPref(name) {
+  return (name && groupPrefs[name] && typeof groupPrefs[name] === 'object') ? groupPrefs[name] : {}
+}
+function setGroupPref(name, patch) {
+  if (!name) return
+  groupPrefs[name] = { ...getGroupPref(name), ...patch }
+  saveGroupPrefs()
+  renderHero()
+  renderGroups()
+  renderGroupWorkspace()
+}
+function resizeGroupImage(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Could not read image'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('Invalid image'))
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = size; c.height = size
+        const g = c.getContext('2d')
+        const side = Math.min(img.width, img.height)
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size)
+        try {
+          const webp = c.toDataURL('image/webp', 0.88)
+          resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png'))
+        } catch { resolve(c.toDataURL('image/png')) }
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+function readGroupMembers(rowEl) {
+  const found = []
+  if (rowEl) {
+    for (const svg of rowEl.querySelectorAll('svg[data-bot-face]')) {
+      const n = svg.getAttribute('data-bot-face')
+      if (n && !found.includes(n)) found.push(n)
+    }
+  }
+  if (found.length < 4) {
+    for (const k of listSwitchableProfiles()) {
+      if (!found.includes(k)) found.push(k)
+      if (found.length >= 4) break
+    }
+  }
+  return found.slice(0, 4)
+}
+
+function paintGroupAvatar(container, holder, { name, members, size, pref }) {
+  if (!container) return
+  const kind = pref.iconKind || (pref.image ? 'photo' : 'cluster')
+  const color = pref.color || '#3b93f0'
+  const label = (pref.title || name || 'G').trim()
+  const initials = label.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'G'
+  const looks = members.slice(0, 4).map(m => {
+    const lk = getLook(m)
+    return { name: m, shape: lk.shape, color: lk.color, image: lk.image }
+  })
+  const sig = `${size}|${kind}|${color}|${pref.image || ''}|${initials}|${looks.map(l => `${l.shape}:${l.color}:${l.image ? 1 : 0}`).join(',')}`
+  if (holder.sig === sig && container.childElementCount > 0) return
+  for (const av of holder.avs || []) { try { av.destroy() } catch {} }
+  holder.avs = []
+  holder.sig = sig
+  container.replaceChildren()
+  if (kind === 'photo' && pref.image) {
+    const img = document.createElement('img')
+    img.className = 'bb-group-photo'
+    img.src = pref.image; img.alt = ''; img.draggable = false
+    img.style.width = `${size}px`; img.style.height = `${size}px`
+    container.appendChild(img)
+    return
+  }
+  if (kind === 'badge') {
+    const b = document.createElement('span')
+    b.className = 'bb-group-badge'
+    b.style.width = `${size}px`; b.style.height = `${size}px`
+    b.style.background = color
+    b.style.fontSize = `${Math.round(size * 0.36)}px`
+    b.textContent = initials
+    container.appendChild(b)
+    return
+  }
+  // Default: 2x2 Bloub cluster (after the HTML mockup's .cluster)
+  const wrap = document.createElement('span')
+  wrap.className = 'bb-cluster'
+  wrap.style.width = `${size}px`; wrap.style.height = `${size}px`
+  const sub = Math.max(14, Math.floor(size * 0.48))
+  const list = looks.length ? looks : [{ shape: 'circle', color: '#f4f4f4', image: null }]
+  for (const lk of list) {
+    const cell = document.createElement('span')
+    cell.className = 'bb-cluster-cell'
+    if (lk.image) {
+      const img = document.createElement('img')
+      img.className = 'bb-photo'; img.src = lk.image; img.alt = ''; img.draggable = false
+      img.style.width = `${sub}px`; img.style.height = `${sub}px`
+      cell.appendChild(img)
+    } else {
+      holder.avs.push(mount(cell, { size: sub, shape: lk.shape, color: lk.color, paper: PAPER, mode: 'still' }))
+    }
+    wrap.appendChild(cell)
+  }
+  container.appendChild(wrap)
+}
+
+function findRosterGroupRows(list) {
+  if (!list) return []
+  const out = []
+  for (const btn of list.querySelectorAll('button')) {
+    if (btn.id === 'bb-hero' || btn.closest('#bb-pinned-bar') || btn.hasAttribute('data-roster-key')) continue
+    if (btn.hasAttribute('data-bb-group-act')) continue
+    const hasOrg = Boolean(btn.querySelector('.codicon-organization'))
+    const hasStack = Boolean(btn.querySelector('[data-avatar-stack]'))
+    if (!hasOrg && !hasStack) continue
+    const titleEl = btn.querySelector('.truncate.font-medium')
+    const rawName = btn.getAttribute('data-bb-group-name') || titleEl?.textContent?.trim() || ''
+    if (!rawName) continue
+    __set(btn, 'data-bb-group-row', '')
+    __set(btn, 'data-bb-group-name', rawName)
+    out.push({ btn, name: rawName, titleEl })
+  }
+  return out
+}
+
+function closeGroupCustomizer() {
+  groupCustCleanup?.(); groupCustCleanup = null
+  groupCustEl?.remove(); groupCustEl = null
+}
+
+function openGroupCustomizer(groupName, anchorEl) {
+  if (groupCustEl && groupCustEl.getAttribute('data-bb-group') === groupName) { closeGroupCustomizer(); return }
+  closeGroupCustomizer()
+  const pref = getGroupPref(groupName)
+  const pop = document.createElement('div')
+  pop.id = 'bb-group-cust'
+  pop.setAttribute('data-bb-group', groupName)
+  pop.setAttribute('role', 'dialog')
+  pop.setAttribute('aria-label', `Customize ${groupName}`)
+
+  const head = document.createElement('div'); head.className = 'bb-gc-head'
+  const hTitle = document.createElement('span'); hTitle.textContent = `Customize ${groupName}`
+  const doneBtn = document.createElement('button'); doneBtn.type = 'button'; doneBtn.className = 'bb-gc-link'; doneBtn.textContent = 'Done'
+  doneBtn.onclick = () => closeGroupCustomizer()
+  head.append(hTitle, doneBtn)
+
+  const nameIn = document.createElement('input')
+  nameIn.type = 'text'; nameIn.className = 'bb-gc-input'
+  nameIn.placeholder = groupName; nameIn.value = pref.title || ''
+  nameIn.addEventListener('change', () => setGroupPref(groupName, { title: nameIn.value.trim() }))
+  nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setGroupPref(groupName, { title: nameIn.value.trim() }); closeGroupCustomizer() } })
+
+  const seg = document.createElement('div'); seg.className = 'bb-gc-seg'
+  const curKind = pref.iconKind || (pref.image ? 'photo' : 'cluster')
+  for (const [k, lbl] of [['cluster', 'Bloubs'], ['badge', 'Badge'], ['photo', 'Photo']]) {
+    const b = document.createElement('button'); b.type = 'button'
+    b.className = curKind === k ? 'bb-gc-seg-btn on' : 'bb-gc-seg-btn'
+    b.textContent = lbl
+    b.onclick = () => {
+      if (k === 'photo' && !getGroupPref(groupName).image) { fileIn.click(); return }
+      setGroupPref(groupName, { iconKind: k })
+      openGroupCustomizer(groupName, anchorEl)
+    }
+    seg.appendChild(b)
+  }
+
+  const colors = document.createElement('div'); colors.className = 'bb-gc-colors'
+  const curCol = (pref.color || '#3b93f0').toLowerCase()
+  for (const c of PICK_COLORS) {
+    const sw = document.createElement('button'); sw.type = 'button'; sw.className = curCol === c.toLowerCase() ? 'bb-gc-color on' : 'bb-gc-color'
+    sw.style.background = c; sw.title = c
+    sw.onclick = () => {
+      setGroupPref(groupName, { color: c, iconKind: curKind === 'photo' ? 'badge' : curKind })
+      colors.querySelectorAll('.bb-gc-color').forEach(n => n.classList.toggle('on', n === sw))
+    }
+    colors.appendChild(sw)
+  }
+
+  const fileIn = document.createElement('input'); fileIn.type = 'file'; fileIn.accept = 'image/*'; fileIn.hidden = true
+  fileIn.onchange = async () => {
+    const f = fileIn.files?.[0]; fileIn.value = ''
+    if (!f) return
+    try {
+      const url = await resizeGroupImage(f, 256)
+      setGroupPref(groupName, { image: url, iconKind: 'photo' })
+      closeGroupCustomizer()
+    } catch {}
+  }
+
+  const foot = document.createElement('div'); foot.className = 'bb-gc-foot'
+  const uploadBtn = document.createElement('button'); uploadBtn.type = 'button'; uploadBtn.className = 'bb-gc-btn'
+  uploadBtn.textContent = pref.image ? 'Change photo' : 'Upload photo'
+  uploadBtn.onclick = () => fileIn.click()
+
+  const pinBtn = document.createElement('button'); pinBtn.type = 'button'
+  pinBtn.className = pref.pinned ? 'bb-gc-btn on' : 'bb-gc-btn'
+  pinBtn.textContent = pref.pinned ? 'Unpin' : 'Pin to top'
+  pinBtn.onclick = () => {
+    const next = !getGroupPref(groupName).pinned
+    setGroupPref(groupName, { pinned: next })
+    pinBtn.textContent = next ? 'Unpin' : 'Pin to top'
+    pinBtn.classList.toggle('on', next)
+  }
+  foot.append(uploadBtn, pinBtn)
+
+  pop.append(head, nameIn, seg, colors, fileIn, foot)
+  document.body.appendChild(pop)
+  groupCustEl = pop
+  const ar = anchorEl.getBoundingClientRect()
+  const pr = pop.getBoundingClientRect()
+  const left = Math.max(8, Math.min(window.innerWidth - pr.width - 8, ar.left + ar.width / 2 - pr.width / 2))
+  const top = ar.bottom + pr.height + 12 < window.innerHeight ? ar.bottom + 8 : Math.max(8, ar.top - pr.height - 8)
+  pop.style.left = `${Math.round(left)}px`
+  pop.style.top = `${Math.round(top)}px`
+
+  const onDown = e => { if (!pop.contains(e.target) && !anchorEl.contains(e.target)) closeGroupCustomizer() }
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); closeGroupCustomizer() } }
+  window.addEventListener('pointerdown', onDown, true)
+  window.addEventListener('keydown', onKey, true)
+  groupCustCleanup = () => {
+    window.removeEventListener('pointerdown', onDown, true)
+    window.removeEventListener('keydown', onKey, true)
+  }
+}
+
+const PIN_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.8 2.6 13.4 6.2 11.7 7.9 10.6 7.4 7.9 10.1 8.4 11.6 7.1 12.9 4.8 10.6 2.5 13.5 5.4 11.2 3.1 8.9 4.4 7.6 5.9 8.1 8.6 5.4 8.1 4.3Z"/></svg>'
+const PALETTE_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="6.2" cy="6.8" r=".7" fill="currentColor"/><circle cx="9.6" cy="6.4" r=".7" fill="currentColor"/><circle cx="6.5" cy="9.8" r=".7" fill="currentColor"/></svg>'
+
+function renderGroups() {
+  const list = heroListEl && heroListEl.isConnected ? heroListEl : document.querySelector('[data-slot="bots-roster"]')
+  if (!list) return
+  const rows = findRosterGroupRows(list)
+  for (const { btn, name, titleEl } of rows) {
+    const pref = getGroupPref(name)
+    const display = pref.title || name
+    if (titleEl && titleEl.textContent !== display) titleEl.textContent = display
+    btn.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
+    const outer = btn.closest('.grid.min-w-0')
+    if (outer && outer.contains(btn) && outer !== list) {
+      outer.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
+    }
+    const members = readGroupMembers(btn)
+    // Upgrade the left icon slot to a 46px 2x2 Bloub cluster (or custom photo/badge)
+    const iconHost = btn.firstElementChild
+    if (iconHost && !pref.pinned) {
+      let slot = iconHost.querySelector(':scope > .bb-group-slot')
+      if (!slot) {
+        slot = document.createElement('span')
+        slot.className = 'bb-group-slot'
+        iconHost.appendChild(slot)
+      }
+      __set(iconHost, 'data-bb-group-ic', '')
+      let holder = groupRowAvs.get(btn)
+      if (!holder) { holder = { sig: '', avs: [] }; groupRowAvs.set(btn, holder) }
+      paintGroupAvatar(slot, holder, { name, members, size: 46, pref })
+    }
+    // Add hover Pin button directly on the row
+    let pin = btn.querySelector(':scope > .bb-group-pin')
+    if (!pin) {
+      pin = document.createElement('span')
+      pin.className = 'bb-group-pin'
+      pin.setAttribute('role', 'button')
+      pin.setAttribute('tabindex', '0')
+      pin.setAttribute('data-bb-group-act', '')
+      pin.title = 'Pin group to top'
+      pin.innerHTML = PIN_SVG
+      pin.addEventListener('pointerdown', e => { e.stopPropagation() })
+      pin.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation()
+        setGroupPref(name, { pinned: !getGroupPref(name).pinned })
+      })
+      btn.appendChild(pin)
+    }
+    pin.toggleAttribute('data-bb-on', Boolean(pref.pinned))
+    pin.title = pref.pinned ? 'Unpin group' : 'Pin group to top'
+  }
+}
+
+function insertMentionIntoRoomComposer(memberName) {
+  const surface = document.querySelector('[data-slot="room-composer-surface"]')
+  const input = surface?.querySelector('textarea, input[type="text"]')
+  if (!input) return
+  const handle = memberName === 'default' || memberName === 'default-hermes' ? 'hermes' : memberName
+  const mention = `@${handle} `
+  const cur = input.value || ''
+  const next = cur.includes(mention) ? cur : (cur && !/\s$/.test(cur) ? `${cur} ${mention}` : `${cur}${mention}`)
+  const proto = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+  if (setter) setter.call(input, next)
+  else input.value = next
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.focus()
+  try { input.setSelectionRange(next.length, next.length) } catch {}
+}
+
+function renderGroupWorkspace() {
+  const header = document.querySelector('header:has([data-member-status])')
+  if (!header) return
+  __set(header, 'data-bb-group-header', '')
+  const topRow = header.querySelector('div > div')
+  const titleNode = topRow?.querySelector('h2, button span.truncate')
+  const rawName = header.getAttribute('data-bb-group-name') || titleNode?.textContent?.trim() || ''
+  if (!rawName) return
+  __set(header, 'data-bb-group-name', rawName)
+  const pref = getGroupPref(rawName)
+  if (titleNode && pref.title && titleNode.textContent !== pref.title) titleNode.textContent = pref.title
+  if (pref.color) header.style.setProperty('--bb-group-accent', pref.color)
+  else header.style.removeProperty('--bb-group-accent')
+
+  // Group avatar in header
+  const members = [...header.querySelectorAll('[data-member-status]')].map(li => {
+    const face = li.querySelector('svg[data-bot-face]')?.getAttribute('data-bot-face')
+    if (face) return face
+    return li.querySelector('.font-medium')?.textContent?.trim() || ''
+  }).filter(Boolean)
+  if (topRow) {
+    let headAv = topRow.querySelector(':scope > .bb-gh-av')
+    if (!headAv) {
+      headAv = document.createElement('button')
+      headAv.type = 'button'; headAv.className = 'bb-gh-av'
+      headAv.title = 'Customize group'
+      headAv.onclick = () => openGroupCustomizer(rawName, headAv)
+      const backBtn = topRow.querySelector('button[aria-label]')
+      if (backBtn && backBtn.nextSibling) topRow.insertBefore(headAv, backBtn.nextSibling)
+      else topRow.prepend(headAv)
+    }
+    paintGroupAvatar(headAv, roomHeaderAvs, { name: rawName, members, size: 30, pref })
+
+    // Pin + Customize action buttons in header trailing cluster
+    const trailing = topRow.querySelector('.ml-auto')
+    if (trailing) {
+      let pinBtn = trailing.querySelector(':scope > .bb-gh-pin')
+      if (!pinBtn) {
+        pinBtn = document.createElement('button')
+        pinBtn.type = 'button'; pinBtn.className = 'bb-gh-btn bb-gh-pin'
+        pinBtn.innerHTML = PIN_SVG
+        pinBtn.onclick = () => setGroupPref(rawName, { pinned: !getGroupPref(rawName).pinned })
+        trailing.prepend(pinBtn)
+      }
+      pinBtn.toggleAttribute('data-bb-on', Boolean(pref.pinned))
+      pinBtn.setAttribute('aria-pressed', String(Boolean(pref.pinned)))
+      pinBtn.title = pref.pinned ? 'Unpin group from sidebar top' : 'Pin group to sidebar top'
+
+      let custBtn = trailing.querySelector(':scope > .bb-gh-cust')
+      if (!custBtn) {
+        custBtn = document.createElement('button')
+        custBtn.type = 'button'; custBtn.className = 'bb-gh-btn bb-gh-cust'
+        custBtn.innerHTML = PALETTE_SVG
+        custBtn.title = 'Customize group avatar & colour'
+        custBtn.onclick = () => openGroupCustomizer(rawName, custBtn)
+        pinBtn.after(custBtn)
+      }
+    }
+  }
+
+  // Click any member status pill to insert @mention into the group composer
+  for (const chip of header.querySelectorAll('[data-member-status]')) {
+    if (chip.__bbMentionBound) continue
+    chip.__bbMentionBound = 1
+    chip.addEventListener('click', () => {
+      const m = chip.querySelector('svg[data-bot-face]')?.getAttribute('data-bot-face') || chip.querySelector('.font-medium')?.textContent?.trim()
+      if (m) insertMentionIntoRoomComposer(m)
+    })
+  }
+}
+
+// ---- Bots pane: primary bot + pinned group tiles on top, team listed below ----
 let heroState = { av: null, img: null, sig: '' }
 let heroListEl = null
 let heroGazeOff = null
 function renderHero() {
   const row = document.querySelector('[data-roster-key$="::default"]')
+  let bar = document.getElementById('bb-pinned-bar')
   let hero = document.getElementById('bb-hero')
   if (!row || !visibleAdd()) document.querySelectorAll('[data-bb-zone-skip]').forEach(n => { n.removeAttribute('data-bb-zone-skip'); n.removeAttribute('data-context-menu-skip') })
-  if (!row || !row.offsetParent && !row.hasAttribute('data-bb-hero-src')) { if (!row) { heroGazeOff?.(); heroGazeOff = null; hero?.remove(); heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null } ; if (!row) return }
+  if (!row || !row.offsetParent && !row.hasAttribute('data-bb-hero-src')) { if (!row) { heroGazeOff?.(); heroGazeOff = null; bar?.remove(); hero?.remove(); heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null } ; if (!row) return }
   // the roster list = nearest scroll container above the row (cached to avoid getComputedStyle on every tick)
   let list = heroListEl && heroListEl.isConnected && heroListEl.contains(row) ? heroListEl : null
   if (!list) {
@@ -771,7 +1160,20 @@ function renderHero() {
   const moodNode = row.querySelector('[data-hb-mood]')
   const rawMood = moodNode?.getAttribute('data-hb-mood') || (row.querySelector('[role="status"][aria-label="Session running"]') ? 'work' : '')
   const heroMode = resolveBotMode(rawMood, 'default', row)
-  if (!hero || hero.parentElement !== list || list.firstElementChild !== hero) {
+
+  const groupRows = findRosterGroupRows(list)
+  const pinnedGroups = groupRows.filter(g => getGroupPref(g.name).pinned)
+  const hasPinnedGroups = pinnedGroups.length > 0
+
+  if (!bar || bar.parentElement !== list || list.firstElementChild !== bar) {
+    bar?.remove()
+    bar = document.createElement('div')
+    bar.id = 'bb-pinned-bar'
+    list.insertBefore(bar, list.firstChild)
+  }
+  bar.toggleAttribute('data-bb-multi', hasPinnedGroups)
+
+  if (!hero || hero.parentElement !== bar) {
     heroGazeOff?.(); heroGazeOff = null
     hero?.remove()
     heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }
@@ -779,14 +1181,57 @@ function renderHero() {
     const face = document.createElement('span'); face.className = 'bb-hero-face'
     const nm = document.createElement('span'); nm.className = 'bb-hero-name'
     hero.append(face, nm)
-    list.insertBefore(hero, list.firstChild)
+    bar.prepend(hero)
     hero.addEventListener('click', () => document.querySelector('[data-roster-key$="::default"]')?.click())
     hero.addEventListener('contextmenu', e => { e.preventDefault(); const r = document.querySelector('[data-roster-key$="::default"]'); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: e.clientX, clientY: e.clientY })) })
     heroGazeOff = bindGaze(hero, () => heroState.av)
   }
   const hn = hero.querySelector('.bb-hero-name'); if (hn.textContent !== name) hn.textContent = name
   const act = row.className.includes('row-active'); if (hero.hasAttribute('data-active') !== act) hero.toggleAttribute('data-active', act)
-  paintSlot(hero.querySelector('.bb-hero-face'), heroState, { size: 76, shape: lk.shape, color: lk.color, image: lk.image, mode: heroMode })
+  paintSlot(hero.querySelector('.bb-hero-face'), heroState, { size: hasPinnedGroups ? 62 : 76, shape: lk.shape, color: lk.color, image: lk.image, mode: heroMode })
+
+  // Sync pinned group tiles beside #bb-hero (like the HTML mockup's .pinned strip)
+  const wantNames = new Set(pinnedGroups.map(g => g.name))
+  for (const tile of [...bar.querySelectorAll('.bb-pinned-group')]) {
+    const gn = tile.getAttribute('data-bb-group')
+    if (!wantNames.has(gn)) {
+      const st = pinnedGroupStates.get(gn)
+      for (const av of st?.avs || []) { try { av.destroy() } catch {} }
+      pinnedGroupStates.delete(gn)
+      tile.remove()
+    }
+  }
+  for (const g of pinnedGroups) {
+    const pref = getGroupPref(g.name)
+    let tile = [...bar.querySelectorAll('.bb-pinned-group')].find(t => t.getAttribute('data-bb-group') === g.name)
+    if (!tile) {
+      tile = document.createElement('button')
+      tile.type = 'button'; tile.className = 'bb-pinned-group'
+      tile.setAttribute('data-bb-group', g.name)
+      const face = document.createElement('span'); face.className = 'bb-pg-face'
+      const nm = document.createElement('span'); nm.className = 'bb-pg-name'
+      tile.append(face, nm)
+      tile.addEventListener('click', () => {
+        const src = [...list.querySelectorAll('[data-bb-group-row]')].find(n => n.getAttribute('data-bb-group-name') === g.name)
+        src?.click()
+      })
+      tile.addEventListener('contextmenu', e => {
+        e.preventDefault(); e.stopPropagation()
+        openGroupCustomizer(g.name, tile)
+      })
+      bar.appendChild(tile)
+    }
+    const nm = tile.querySelector('.bb-pg-name')
+    const disp = pref.title || g.name
+    if (nm && nm.textContent !== disp) nm.textContent = disp
+    tile.title = `${disp} (right-click to customize or unpin)`
+    const gAct = g.btn.className.includes('row-active')
+    tile.toggleAttribute('data-active', gAct)
+    let holder = pinnedGroupStates.get(g.name)
+    if (!holder) { holder = { sig: '', avs: [] }; pinnedGroupStates.set(g.name, holder) }
+    paintGroupAvatar(tile.querySelector('.bb-pg-face'), holder, { name: g.name, members: readGroupMembers(g.btn), size: 62, pref })
+  }
+
   // header: tag it for styling
   const add = [...document.querySelectorAll('button[aria-label="New bot or group chat"]')].find(b => b.offsetParent)
   __set(add?.parentElement?.parentElement, 'data-bb-roster-head')
@@ -808,6 +1253,7 @@ export default {
   register(ctx) {
     pctx = ctx
     loadStoredLooks()
+    loadGroupPrefs()
     const api = { bindGaze, colors: PICK_COLORS, getLook, mount, paper: PAPER, resolveMode: resolveBotMode, setLook, shapes: PICK_SHAPES }
     window.__bloubBots = api
     window.addEventListener('contextmenu', rosterContextMenu, true)
@@ -818,7 +1264,7 @@ export default {
       if (pill && pill.isConnected) openPillMenu(pill, pill.getAttribute('data-profile') || 'default')
     }
     window.addEventListener('bb:open-profile-switcher', onOpenSwitcher)
-    const run = () => { try { scan(); sync(); renderMascot(); renderPill(); renderPicker(); renderHero(); placeCollapse() } catch (e) { console.warn('bloub-bots', e) } }
+    const run = () => { try { scan(); sync(); renderMascot(); renderPill(); renderPicker(); renderHero(); renderGroups(); renderGroupWorkspace(); placeCollapse() } catch (e) { console.warn('bloub-bots', e) } }
     const runT = __throttle(run, 180)
     const mo = new MutationObserver(recs => { if (__relevant(recs)) runT() })
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-hb-mood'] })
@@ -828,7 +1274,7 @@ export default {
       if (heroState.av) heroState.av.set({ mode: heroState.av.__wantMode })
     })
     rootMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mg-motion'] })
-    const iv = setInterval(() => { if (document.hidden) return; sync(); renderPill(); placeCollapse(); renderHero() }, 2500)
+    const iv = setInterval(() => { if (document.hidden) return; sync(); renderPill(); placeCollapse(); renderHero(); renderGroups(); renderGroupWorkspace() }, 2500)
     const unsubs = [
       host.state.focusedSessionProfile?.listen?.(() => renderPill()),
       host.state.profile?.listen?.(() => renderPill()),
@@ -841,6 +1287,11 @@ export default {
       if (window.__bloubBots === api) delete window.__bloubBots
       mo.disconnect(); rootMo.disconnect(); clearInterval(iv); unsubs.forEach(u => { try { u() } catch {} })
       heroGazeOff?.(); heroGazeOff = null
+      closeGroupCustomizer()
+      for (const st of pinnedGroupStates.values()) { for (const av of st.avs || []) { try { av.destroy() } catch {} } }
+      pinnedGroupStates.clear()
+      for (const av of roomHeaderAvs.avs || []) { try { av.destroy() } catch {} }
+      roomHeaderAvs = { sig: '', avs: [] }
       for (const svg of live) { const r = faces.get(svg); r?.av?.destroy(); r?.wrap.remove(); if (r?.target) r.target.style.display = '' }
       live.clear()
       domImages.clear()
@@ -849,7 +1300,10 @@ export default {
       closePillMenu()
       pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''
       heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null
+      document.getElementById('bb-pinned-bar')?.remove()
       document.getElementById('bb-pill')?.remove(); document.getElementById('bb-mascot')?.remove(); document.getElementById('bb-hero')?.remove()
+      document.querySelectorAll('.bb-group-slot, .bb-group-pin, .bb-gh-av, .bb-gh-btn').forEach(n => n.remove())
+      document.querySelectorAll('[data-bb-group-pinned-src]').forEach(n => n.removeAttribute('data-bb-group-pinned-src'))
       window.removeEventListener('contextmenu', rosterContextMenu, true)
       window.removeEventListener('pointerdown', rosterPress, true)
       window.removeEventListener('keydown', onGlobalSwitcherKey, true)
