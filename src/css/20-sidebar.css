@@ -148,9 +148,12 @@
 #mg-usage-limits .mg-usage-body { display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 0; }
 #mg-usage-limits .mg-usage-group { display: flex; flex-direction: column; gap: 7px; }
 #mg-usage-limits .mg-usage-provider {
+  align-self: flex-start; border: 0; padding: 0; background: transparent;
   font-size: 12.5px; font-weight: 600; line-height: 1.2; color: var(--mg-text);
-  letter-spacing: -0.005em;
+  letter-spacing: -0.005em; cursor: pointer; text-align: left;
+  transition: color var(--mg-dur-1) var(--mg-ease-out);
 }
+#mg-usage-limits .mg-usage-provider:hover { color: var(--mg-text-2); }
 #mg-usage-limits .mg-usage-win {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }

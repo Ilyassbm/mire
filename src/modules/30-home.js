@@ -1119,6 +1119,52 @@ function HomeBody({ address }) {
     }
   }, [])
 
+  // Cycle Home profile from the keyboard even while typing in the composer
+  // (⌃⇧← / ⌃⇧→ on macOS, Alt+Shift+← / Alt+Shift+→ elsewhere — never clashes
+  // with word-jump / selection text editing shortcuts).
+  useEffect(() => {
+    const items = profiles.items
+
+    if (items.length <= 1) {
+      return undefined
+    }
+
+    const isMac = /mac|iphone|ipad/i.test(navigator?.platform || navigator?.userAgent || '')
+    const onKey = event => {
+      if (event.defaultPrevented || event.repeat || event.metaKey) {
+        return
+      }
+
+      const mods = isMac ? event.ctrlKey && event.shiftKey && !event.altKey : event.altKey && event.shiftKey && !event.ctrlKey
+
+      if (!mods || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) {
+        return
+      }
+
+      const body = bodyRef.current
+
+      if (!body || !body.offsetParent) {
+        return
+      }
+
+      const idx = items.findIndex(item => item.name === activeProfile)
+      const delta = event.key === 'ArrowRight' ? 1 : -1
+      const next = items[(idx < 0 ? 0 : idx + delta + items.length) % items.length]
+
+      if (!next) {
+        return
+      }
+
+      event.preventDefault()
+      event.stopPropagation()
+      void homeSwitchProfile(address, next)
+    }
+
+    window.addEventListener('keydown', onKey, true)
+
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [address, activeProfile, profiles.items])
+
   useEffect(() => homeSyncPins(data), [data])
 
   const { gone, rows: pinnedRows, unknown } = homePinnedRows(current, data)
@@ -1146,6 +1192,7 @@ function HomeBody({ address }) {
   const recent = data.rows.filter(row => !pinnedKeys.has(row.key) && !pinnedKeys.has(row.id)).slice(0, HOME_RECENT_MAX)
 
   let step = 1
+  const cycleHint = /mac|iphone|ipad/i.test(navigator?.platform || navigator?.userAgent || '') ? '⌃⇧←/→' : 'Alt+Shift+←/→'
   const profilesRow =
     profiles.items.length > 1
       ? jsx('div', {
@@ -1166,7 +1213,7 @@ function HomeBody({ address }) {
                 'data-mg-selected': selected ? '' : undefined,
                 onClick: () => void homeSwitchProfile(address, item),
                 style: { ...homeStep(step++), ...(item.color ? { '--mg-profile-color': item.color } : {}) },
-                title: label === item.name ? label : `${label} (${item.name})`,
+                title: `${label === item.name ? label : `${label} (${item.name})`} · ${cycleHint}`,
                 type: 'button',
                 children: [
                   jsx(HomeProfileIcon, { item }),

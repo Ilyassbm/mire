@@ -14,31 +14,36 @@ const Bloub={Avatar:_e,SHAPES:sr,mount:ar};
 return Bloub
 })()
 // Static mascots: every avatar renders once in the engine's 'still' mode (no rAF loop),
-// then redraws after shape/colour morphs settle so it lands on the final pose.
+// and only redraws after a shape morph settles.
 const __settle = av => { clearTimeout(av.__st); av.__st = setTimeout(() => { if (av.el.isConnected) av.draw(av.engine.sample(av.rel() + 5)) }, 700) }
 const mount = (el, opts = {}) => {
   const av = __bloub.mount(el, { ...opts, mode: 'still' })
-  av.draw(av.engine.sample(av.rel() + 5)); __settle(av)
+  av.draw(av.engine.sample(av.rel() + 5))
   const set = av.set.bind(av)
   av.set = o => {
     const shapeChanged = o.shape !== undefined && o.shape !== av.opts.shape
     const colorChanged = o.color !== undefined && o.color !== av.opts.color
+    const sizeChanged = o.size !== undefined && o.size !== av.opts.size
+    if (!shapeChanged && !colorChanged && !sizeChanged) return
     set({ ...o, mode: 'still' })
-    if (shapeChanged) __settle(av); else if (colorChanged) av.draw(av.engine.sample(av.rel() + 5))
+    if (shapeChanged) __settle(av)
+    else if (colorChanged) av.draw(av.engine.sample(av.rel() + 5))
   }
   return av
 }
 
 // perf: ignore DOM churn inside chat transcripts (streaming tokens) — sidebar/chrome only
-const __inThread = n => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return !!(e && e.closest && e.closest('[data-slot="thread"], svg[data-bloub], #mf-live, #perf-probe')) }
+const __inThread = n => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return !!(e && e.closest && e.closest('[data-slot="thread"], svg[data-bloub], #mf-live, #perf-probe, #mg-usage-limits')) }
 const __relevant = recs => { for (const r of recs) if (!__inThread(r.target)) return true; return false }
 const __set = (el, k, v = '') => { if (el && el.getAttribute(k) !== v) el.setAttribute(k, v) }
 const __throttle = (fn, ms) => { let t = 0, last = 0; return () => { if (t) return; const wait = Math.max(0, ms - (performance.now() - last)); t = setTimeout(() => { t = 0; last = performance.now(); fn() }, wait) } }
+const __isMac = /mac|iphone|ipad/i.test(navigator?.platform || navigator?.userAgent || '')
 
 const PAPER = '#141416'
-const known = new Map()   // bot name -> { shape, color, title, image }
-const overrides = new Map() // local user edits from bot-panel, outranking stale SVG reads
-const faces = new WeakMap() // original svg -> { av, wrap, target, img }
+const known = new Map()      // bot name -> { shape, color, title, image }
+const overrides = new Map()  // local user edits from bot-panel, outranking stale SVG reads
+const domImages = new Map()  // cached roster DOM images to avoid querySelectorAll on every read
+const faces = new WeakMap()  // original svg -> { av, img, sig, size, wrap, target }
 
 const PRIMARY = { shape: 'circle', color: '#f4f4f4' }
 
@@ -75,11 +80,17 @@ function loadStoredLooks() {
   } catch {}
 }
 
-function readDomImage(name) {
-  if (!name) return null
-  const row = [...document.querySelectorAll('[data-roster-key]')].find(n => (n.getAttribute('data-roster-key') || '').endsWith(`::${name}`))
-  const img = row?.querySelector('img[src^="data:image/"], img[src^="blob:"], img[src^="http"]')
-  return img?.getAttribute('src') || null
+function refreshDomImages() {
+  domImages.clear()
+  for (const row of document.querySelectorAll('[data-roster-key]')) {
+    const key = row.getAttribute('data-roster-key') || ''
+    const sep = key.indexOf('::')
+    const name = sep >= 0 ? key.slice(sep + 2) : key
+    if (!name) continue
+    const img = row.querySelector('img[src^="data:image/"], img[src^="blob:"], img[src^="http"]')
+    const src = img?.getAttribute('src')
+    if (src) domImages.set(name, src)
+  }
 }
 
 function getLook(name) {
@@ -87,7 +98,7 @@ function getLook(name) {
   const base = profile === 'default' ? PRIMARY : { shape: 'blob', color: '#f2f2f2' }
   const k = known.get(profile) || {}
   const ov = overrides.get(profile) || {}
-  const domImg = ov.image === null ? null : readDomImage(profile)
+  const domImg = ov.image === null ? null : (domImages.get(profile) || null)
   const image = ov.image !== undefined ? ov.image : (k.image !== undefined ? k.image : domImg)
   return {
     shape: ov.shape || k.shape || base.shape,
@@ -99,7 +110,17 @@ function getLook(name) {
 
 function paintSlot(container, state, { size, shape, color, image, mode }) {
   if (!container) return state
-  if (image && /^data:image\/|^blob:|^https?:/i.test(image)) {
+  const normShape = shape || 'circle'
+  const normColor = color || '#f2f2f2'
+  const normMode = mode || 'idle'
+  const normImg = image && /^data:image\/|^blob:|^https?:/i.test(image) ? image : ''
+  const sig = `${size}|${normShape}|${normColor}|${normImg}|${normMode}`
+  const liveNode = normImg ? state.img : state.av?.el
+  if (state.sig === sig && liveNode && liveNode.isConnected && liveNode.parentElement === container) {
+    return state
+  }
+  state.sig = sig
+  if (normImg) {
     if (state.av) { state.av.destroy(); state.av = null }
     if (!state.img || state.img.parentElement !== container) {
       container.replaceChildren()
@@ -109,7 +130,7 @@ function paintSlot(container, state, { size, shape, color, image, mode }) {
       state.img.draggable = false
       container.appendChild(state.img)
     }
-    if (state.img.getAttribute('src') !== image) state.img.setAttribute('src', image)
+    if (state.img.getAttribute('src') !== normImg) state.img.setAttribute('src', normImg)
     state.img.style.width = `${size}px`
     state.img.style.height = `${size}px`
     return state
@@ -118,9 +139,9 @@ function paintSlot(container, state, { size, shape, color, image, mode }) {
   if (!state.av || !state.av.el.isConnected || state.av.el.parentElement !== container) {
     state.av?.destroy()
     container.replaceChildren()
-    state.av = mount(container, { size, shape: shape || 'circle', color: color || '#f2f2f2', paper: PAPER, mode: mode || 'idle' })
+    state.av = mount(container, { size, shape: normShape, color: normColor, paper: PAPER, mode: normMode })
   } else {
-    state.av.set({ size, shape: shape || 'circle', color: color || '#f2f2f2', mode: mode || 'idle' })
+    state.av.set({ size, shape: normShape, color: normColor, mode: normMode })
   }
   return state
 }
@@ -131,16 +152,20 @@ function setLook(name, patch = {}) {
   const next = { ...prev, ...patch }
   known.set(profile, next)
   overrides.set(profile, { ...(overrides.get(profile) || {}), ...patch })
+  if (patch.image !== undefined) {
+    if (patch.image) domImages.set(profile, patch.image)
+    else domImages.delete(profile)
+  }
   sync()
   renderHero()
   renderPill()
   window.dispatchEvent(new CustomEvent('bb:look-changed', { detail: { profile, ...getLook(profile) } }))
 }
 
-function readFace(svg) {
+function readFace(svg, cachedSize = 0) {
   const name = svg.getAttribute('data-bot-face')
   const mode = /work|think/.test(svg.getAttribute('data-hb-mood') || '') ? 'work' : 'idle'
-  const size = Number(svg.getAttribute('width')) || svg.getBoundingClientRect().width || 36
+  const size = Number(svg.getAttribute('width')) || cachedSize || 36
   if (name === 'default') {
     const lk = getLook('default')
     return { shape: lk.shape, color: lk.color, image: lk.image, mode, size }
@@ -166,7 +191,8 @@ function readFace(svg) {
 
 function adopt(svg) {
   if (faces.has(svg) || svg.closest('[data-bloub-wrap]')) return
-  const f = readFace(svg)
+  const initialSize = Number(svg.getAttribute('width')) || Math.round(svg.getBoundingClientRect().width) || 36
+  const f = readFace(svg, initialSize)
   const name = svg.getAttribute('data-bot-face')
   if (name && !known.has(name)) known.set(name, { shape: f.shape, color: f.color, image: f.image || null })
   const wrap = document.createElement('span')
@@ -176,8 +202,8 @@ function adopt(svg) {
   target.style.display = 'none'
   target.setAttribute('data-bloub-hidden', '')
   target.parentElement.insertBefore(wrap, target.nextSibling)
-  const state = paintSlot(wrap, { av: null, img: null }, f)
-  faces.set(svg, { ...state, wrap, target })
+  const state = paintSlot(wrap, { av: null, img: null, sig: '' }, f)
+  faces.set(svg, { ...state, size: initialSize, wrap, target })
   live.add(svg)
 }
 
@@ -186,17 +212,20 @@ function sync() {
   for (const svg of live) {
     const rec = faces.get(svg)
     if (!svg.isConnected) { rec?.av?.destroy(); rec?.wrap.remove(); live.delete(svg); continue }
-    const f = readFace(svg)
+    const f = readFace(svg, rec.size)
     paintSlot(rec.wrap, rec, f)
     const name = svg.getAttribute('data-bot-face')
     if (name) {
       const prev = known.get(name) || {}
-      known.set(name, { ...prev, shape: f.shape, color: f.color })
+      if (prev.shape !== f.shape || prev.color !== f.color) {
+        known.set(name, { ...prev, shape: f.shape, color: f.color })
+      }
     }
   }
 }
 
 function scan() {
+  refreshDomImages()
   document.querySelectorAll('svg[data-bot-face]:not([data-bloub])').forEach(adopt)
 }
 
@@ -296,6 +325,7 @@ function openPillMenu(anchorEl, currentProfile) {
   head.className = 'bb-pill-menu-head'
   head.textContent = 'New chat with'
   menu.appendChild(head)
+  const opts = []
   for (const name of profiles) {
     const lk = getLook(name)
     const btn = document.createElement('button')
@@ -333,6 +363,7 @@ function openPillMenu(anchorEl, currentProfile) {
       closePillMenu()
       openNewChatForProfile(name, lk.title || name)
     })
+    opts.push(btn)
     menu.appendChild(btn)
   }
   document.body.appendChild(menu)
@@ -344,11 +375,25 @@ function openPillMenu(anchorEl, currentProfile) {
   const top = Math.min(window.innerHeight - mr.height - 8, ar.bottom + 6)
   menu.style.left = `${Math.round(left)}px`
   menu.style.top = `${Math.round(top)}px`
+  const curIdx = Math.max(0, profiles.indexOf(currentProfile))
+  opts[curIdx]?.focus?.({ preventScroll: true })
+  const moveFocus = delta => {
+    if (!opts.length) return
+    const idx = opts.indexOf(document.activeElement)
+    const next = idx < 0 ? 0 : (idx + delta + opts.length) % opts.length
+    opts[next]?.focus?.({ preventScroll: true })
+  }
   const onDown = e => {
     if (menu.contains(e.target) || anchorEl?.contains(e.target)) return
     closePillMenu()
   }
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); closePillMenu() } }
+  const onKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); closePillMenu(); anchorEl?.focus?.(); return }
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); moveFocus(1); return }
+    if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); moveFocus(-1); return }
+    if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); opts[0]?.focus?.({ preventScroll: true }); return }
+    if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); opts[opts.length - 1]?.focus?.({ preventScroll: true }) }
+  }
   const onBlur = () => closePillMenu()
   window.addEventListener('pointerdown', onDown, true)
   window.addEventListener('keydown', onKey, true)
@@ -362,8 +407,9 @@ function openPillMenu(anchorEl, currentProfile) {
   }
 }
 
-let pillState = { av: null, img: null }
-function activeThread() {
+let pillState = { av: null, img: null, sig: '' }
+let lastPillKey = ''
+function activeThread(existingParent = null) {
   const threads = [...document.querySelectorAll('[data-slot="thread"]')].filter(t => t.offsetParent && !t.closest('[inert], [aria-hidden="true"]:not([data-aria-hidden])'))
   if (threads.length <= 1) return threads[0] || null
   const focused = host.state.focusedStoredSessionId?.get?.()
@@ -371,6 +417,7 @@ function activeThread() {
     const match = threads.find(t => t.closest(`[data-composer-target="tile:${focused}"]`))
     if (match) return match
   }
+  if (existingParent && threads.includes(existingParent)) return existingParent
   return threads.find(t => {
     const r = t.getBoundingClientRect()
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 160))
@@ -379,18 +426,23 @@ function activeThread() {
 }
 function renderPill() {
   const profile = String(host.state.focusedSessionProfile?.get?.() || host.state.profile?.get?.() || 'default').trim() || 'default'
-  const thread = activeThread()
   let pill = document.getElementById('bb-pill')
-  if (!thread) { closePillMenu(); pill?.remove(); pillState.av?.destroy(); pillState = { av: null, img: null }; return }
+  const thread = activeThread(pill?.parentElement || null)
+  if (!thread) { closePillMenu(); pill?.remove(); pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''; return }
   loadMeta()
   const lk = getLook(profile)
+  const busy = Boolean(host.state.busy?.get?.())
+  const switchable = listSwitchableProfiles().length > 1
+  const nextKey = `${profile}|${lk.title}|${lk.shape}|${lk.color}|${lk.image || ''}|${busy ? 1 : 0}|${switchable ? 1 : 0}`
+  if (pill && pill.parentElement === thread && nextKey === lastPillKey) return
   if (!pill || pill.parentElement !== thread) {
     closePillMenu()
     pill?.remove()
-    pillState.av?.destroy(); pillState = { av: null, img: null }
+    pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }
     pill = document.createElement('div'); pill.id = 'bb-pill'
-    // click → bot-panel plugin toggles the right-sidebar bot inspector; caret / right-click → profile switcher
-    pill.setAttribute('role', 'button'); pill.tabIndex = 0; pill.title = 'Bot panel (right-click to switch profile)'
+    // click → bot-panel plugin toggles the right-sidebar bot inspector; caret / right-click / ⌃⇧U → profile switcher
+    const combo = __isMac ? '⌃⇧U' : 'Alt+Shift+U'
+    pill.setAttribute('role', 'button'); pill.tabIndex = 0; pill.title = `Bot panel (right-click or ${combo} to switch profile)`
     pill.style.pointerEvents = 'auto'; pill.style.cursor = 'pointer'
     let pd = 0
     pill.addEventListener('pointerdown', e => {
@@ -418,7 +470,7 @@ function renderPill() {
     const sw = document.createElement('button')
     sw.type = 'button'; sw.className = 'bb-pill-switch'
     sw.setAttribute('aria-label', 'New chat with another profile')
-    sw.title = 'New chat with another profile'
+    sw.title = `New chat with another profile (${combo})`
     sw.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>'
     let swPd = 0
     sw.addEventListener('pointerdown', e => {
@@ -435,10 +487,10 @@ function renderPill() {
   const tx = pill.querySelector('.bb-pill-tx')
   if (tx && tx.textContent !== lk.title) tx.textContent = lk.title
   const sw = pill.querySelector('.bb-pill-switch')
-  if (sw) sw.hidden = listSwitchableProfiles().length <= 1
+  if (sw) sw.hidden = !switchable
   pill.setAttribute('data-profile', profile)
-  const busy = host.state.busy?.get?.()
   paintSlot(pill.querySelector('.bb-pill-ic'), pillState, { size: 22, shape: lk.shape, color: lk.color, image: lk.image, mode: busy ? 'work' : 'idle' })
+  lastPillKey = nextKey
 }
 
 // ---- sidebar mascot: Sessions <-> Bots ----
@@ -609,16 +661,21 @@ function renderPicker() {
 }
 
 // ---- Bots pane: primary bot as a big head on top, team listed below ----
-let heroState = { av: null, img: null }
+let heroState = { av: null, img: null, sig: '' }
+let heroListEl = null
 function renderHero() {
   const row = document.querySelector('[data-roster-key$="::default"]')
   let hero = document.getElementById('bb-hero')
   if (!row || !visibleAdd()) document.querySelectorAll('[data-bb-zone-skip]').forEach(n => { n.removeAttribute('data-bb-zone-skip'); n.removeAttribute('data-context-menu-skip') })
-  if (!row || !row.offsetParent && !row.hasAttribute('data-bb-hero-src')) { if (!row) { hero?.remove(); heroState.av?.destroy(); heroState = { av: null, img: null } } ; if (!row) return }
-  // the roster list = nearest scroll container above the row
-  let list = row.parentElement
-  while (list && list !== document.body && getComputedStyle(list).overflowY === 'visible') list = list.parentElement
-  if (!list || list === document.body) return
+  if (!row || !row.offsetParent && !row.hasAttribute('data-bb-hero-src')) { if (!row) { hero?.remove(); heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null } ; if (!row) return }
+  // the roster list = nearest scroll container above the row (cached to avoid getComputedStyle on every tick)
+  let list = heroListEl && heroListEl.isConnected && heroListEl.contains(row) ? heroListEl : null
+  if (!list) {
+    list = row.parentElement
+    while (list && list !== document.body && getComputedStyle(list).overflowY === 'visible') list = list.parentElement
+    if (!list || list === document.body) return
+    heroListEl = list
+  }
   __set(row, 'data-bb-hero-src')
   // the shell's generic menu must not take blank right-clicks in the roster
   const vA = visibleAdd(), addB = vA?.add
@@ -630,7 +687,7 @@ function renderHero() {
   const working = !!row.querySelector('[data-hb-mood="work"], [data-hb-mood="think"]')
   if (!hero || hero.parentElement !== list || list.firstElementChild !== hero) {
     hero?.remove()
-    heroState.av?.destroy(); heroState = { av: null, img: null }
+    heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }
     hero = document.createElement('button'); hero.id = 'bb-hero'; hero.type = 'button'
     const face = document.createElement('span'); face.className = 'bb-hero-face'
     const nm = document.createElement('span'); nm.className = 'bb-hero-name'
@@ -647,6 +704,16 @@ function renderHero() {
   __set(add?.parentElement?.parentElement, 'data-bb-roster-head')
 }
 
+function onGlobalSwitcherKey(e) {
+  if (e.defaultPrevented || e.repeat || e.metaKey) return
+  const mods = __isMac ? (e.ctrlKey && e.shiftKey && !e.altKey) : (e.altKey && e.shiftKey && !e.ctrlKey)
+  if (!mods || String(e.key || '').toLowerCase() !== 'u') return
+  const pill = document.getElementById('bb-pill')
+  if (!pill || !pill.isConnected) return
+  e.preventDefault(); e.stopPropagation()
+  openPillMenu(pill, pill.getAttribute('data-profile') || 'default')
+}
+
 export default {
   id: 'bloub-bots',
   name: 'Bloub Bots',
@@ -657,11 +724,17 @@ export default {
     window.__bloubBots = api
     window.addEventListener('contextmenu', rosterContextMenu, true)
     window.addEventListener('pointerdown', rosterPress, true)
+    window.addEventListener('keydown', onGlobalSwitcherKey, true)
+    const onOpenSwitcher = () => {
+      const pill = document.getElementById('bb-pill')
+      if (pill && pill.isConnected) openPillMenu(pill, pill.getAttribute('data-profile') || 'default')
+    }
+    window.addEventListener('bb:open-profile-switcher', onOpenSwitcher)
     const run = () => { try { scan(); renderMascot(); renderPill(); renderPicker(); renderHero(); placeCollapse() } catch (e) { console.warn('bloub-bots', e) } }
-    const runT = __throttle(run, 150)
+    const runT = __throttle(run, 180)
     const mo = new MutationObserver(recs => { if (__relevant(recs)) runT() })
     mo.observe(document.body, { childList: true, subtree: true })
-    const iv = setInterval(() => { if (document.hidden) return; sync(); renderPill(); placeCollapse(); renderHero() }, 1500)
+    const iv = setInterval(() => { if (document.hidden) return; sync(); renderPill(); placeCollapse(); renderHero() }, 4000)
     const unsubs = [
       host.state.focusedSessionProfile?.listen?.(() => renderPill()),
       host.state.profile?.listen?.(() => renderPill()),
@@ -675,11 +748,16 @@ export default {
       mo.disconnect(); clearInterval(iv); unsubs.forEach(u => { try { u() } catch {} })
       for (const svg of live) { const r = faces.get(svg); r?.av?.destroy(); r?.wrap.remove(); if (r?.target) r.target.style.display = '' }
       live.clear()
+      domImages.clear()
       closePillMenu()
-      pillState.av?.destroy(); pillState = { av: null, img: null }
-      heroState.av?.destroy(); heroState = { av: null, img: null }
+      pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''
+      heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null
       document.getElementById('bb-pill')?.remove(); document.getElementById('bb-mascot')?.remove(); document.getElementById('bb-hero')?.remove()
-      window.removeEventListener('contextmenu', rosterContextMenu, true); window.removeEventListener('pointerdown', rosterPress, true); document.querySelectorAll('[data-bb-narrow]').forEach(n => n.removeAttribute('data-bb-narrow'))
+      window.removeEventListener('contextmenu', rosterContextMenu, true)
+      window.removeEventListener('pointerdown', rosterPress, true)
+      window.removeEventListener('keydown', onGlobalSwitcherKey, true)
+      window.removeEventListener('bb:open-profile-switcher', onOpenSwitcher)
+      document.querySelectorAll('[data-bb-narrow]').forEach(n => n.removeAttribute('data-bb-narrow'))
       document.querySelectorAll('[data-bb-sidebar-tabs]').forEach(n => n.removeAttribute('data-bb-sidebar-tabs'))
     })
   }

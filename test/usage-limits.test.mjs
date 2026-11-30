@@ -53,9 +53,19 @@ test('usageWindowLabel and usageFormatReset format windows cleanly', () => {
   assert.equal(mod.usageWindowLabel('This week'), 'Weekly limit')
   assert.equal(mod.usageWindowLabel('Opus 7d'), 'Opus weekly')
   assert.equal(mod.usageFormatReset(now + 45 * 60_000, now), 'Resets in 45m')
+  assert.equal(mod.usageFormatReset(now + 45 * 60_000, now, true), '45m')
   assert.equal(mod.usageFormatReset(now + (4 * 60 + 32) * 60_000, now), 'Resets in 4h 32m')
   assert.equal(mod.usageFormatReset(now + (4 * 24 + 16) * 60 * 60_000, now), 'Resets in 4d 16h')
+  assert.equal(mod.usageFormatReset(now + (4 * 24 + 16) * 60 * 60_000, now, true), '4d 16h')
   assert.equal(mod.usageFormatReset(now - 1000, now), '')
+})
+
+test('usageRenderKey stays stable across seconds within the same minute', () => {
+  const now = Date.UTC(2026, 10, 30, 8, 0, 0)
+  const groups = [{ name: 'Claude', windows: [{ label: '5h limit', remaining: 82, resetMs: now + 90 * 60_000 }] }]
+
+  assert.equal(mod.usageRenderKey(groups, false, now), mod.usageRenderKey(groups, false, now + 5_000))
+  assert.notEqual(mod.usageRenderKey(groups, false, now), mod.usageRenderKey(groups, true, now))
 })
 
 test('usageTone maps remaining percentage to ok/warn/crit', () => {

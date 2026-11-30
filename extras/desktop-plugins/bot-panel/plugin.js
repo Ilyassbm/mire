@@ -41,6 +41,44 @@ const whenIso = iso => {
   return isNaN(t) ? String(iso) : t.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+const relFuture = iso => {
+  if (!iso) return ''
+  const ms = Date.parse(String(iso))
+  if (!Number.isFinite(ms)) return ''
+  const diffMin = Math.round((ms - Date.now()) / 60_000)
+  if (diffMin <= 0) return 'soon'
+  if (diffMin < 60) return `in ${diffMin}m`
+  const h = Math.floor(diffMin / 60), m = diffMin % 60
+  if (h < 24) return m ? `in ${h}h ${m}m` : `in ${h}h`
+  const d = Math.floor(h / 24), remH = h % 24
+  return remH ? `in ${d}d ${remH}h` : `in ${d}d`
+}
+
+const CRON_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const pad2 = n => String(n).padStart(2, '0')
+function humanCron(raw) {
+  const expr = String(raw || '').trim()
+  if (!expr) return ''
+  const parts = expr.split(/\s+/)
+  if (parts.length !== 5) return expr
+  const [min, hr, dom, mon, dow] = parts
+  if (/^\*\/(\d+)$/.test(min) && hr === '*' && dom === '*' && mon === '*' && dow === '*') {
+    return `Every ${RegExp.$1}m`
+  }
+  if (min === '0' && /^\*\/(\d+)$/.test(hr) && dom === '*' && mon === '*' && dow === '*') {
+    return `Every ${RegExp.$1}h`
+  }
+  if (/^\d{1,2}$/.test(min) && /^\d{1,2}$/.test(hr) && mon === '*') {
+    const time = `${pad2(hr)}:${pad2(min)}`
+    if (dom === '*' && dow === '*') return `Daily ${time}`
+    if (dom === '*' && (dow === '1-5' || dow === 'MON-FRI')) return `Weekdays ${time}`
+    if (dom === '*' && (dow === '0,6' || dow === '6,0' || dow === '6-7' || dow === 'SAT,SUN')) return `Weekends ${time}`
+    if (dom === '*' && /^[0-7]$/.test(dow)) return `${CRON_DAYS[Number(dow)]} ${time}`
+    if (/^\d{1,2}$/.test(dom) && dow === '*') return `Day ${dom} · ${time}`
+  }
+  return expr
+}
+
 // ---------- crisp inline icons (from mockup) ----------
 const Svg = ({ d, size = 16, viewBox = '0 0 24 24', className, children, strokeWidth = 1.7 }) =>
   jsx('svg', {
@@ -403,7 +441,38 @@ function openProfileSession(profile, sessionId) {
   }
 }
 
-function WorkSection({ profile, canonical }) {
+async function startProfileNewChat(profile, label) {
+  if (typeof host.newChat !== 'function') return
+  const name = String(profile || 'default').trim() || 'default'
+  const activeConn = String(host.state.connectionId?.get?.() || '').trim() || 'local'
+  let routes = []
+  try { routes = typeof host.profileRoutes === 'function' ? await host.profileRoutes() : [] } catch {}
+  const match =
+    (Array.isArray(routes) && routes.find(r => r?.profile === name && r?.connectionId === activeConn)) ||
+    (Array.isArray(routes) && routes.find(r => r?.profile === name))
+  const route = match
+    ? {
+        connectionId: String(match.connectionId || activeConn),
+        mode: match.mode === 'remote' ? 'remote' : 'local',
+        profile: name,
+        targetProfile: String(match.targetProfile || name)
+      }
+    : {
+        connectionId: activeConn,
+        mode: activeConn === 'local' ? 'local' : 'remote',
+        profile: name,
+        targetProfile: name
+      }
+  const ownerKey = `bot:${route.connectionId}::${route.profile}`
+  if (label && typeof host.setWorkspaceOwnerLabel === 'function') {
+    try { host.setWorkspaceOwnerLabel(ownerKey, label) } catch {}
+  }
+  try {
+    host.newChat(route, { workspaceMode: 'bots', workspaceOwnerKey: ownerKey })
+  } catch {}
+}
+
+function WorkSection({ profile, title: profileTitle, canonical }) {
   const [expanded, setExpanded] = useState(false)
   const busyMap = useValue(host.state.busyBySession) || {}
   const focusedId = useValue(host.state.focusedStoredSessionId)
@@ -416,7 +485,7 @@ function WorkSection({ profile, canonical }) {
         .filter(s => s?.id && !s.hidden && Number(s.message_count ?? 0) > 0)
         .sort((a, b) => Number(b.last_active || b.started_at || 0) - Number(a.last_active || a.started_at || 0))
     },
-    staleTime: 10000, refetchInterval: 20000
+    staleTime: 15000, refetchInterval: 30000, refetchIntervalInBackground: false
   })
 
   const rows = q.data || []
@@ -427,15 +496,24 @@ function WorkSection({ profile, canonical }) {
     canonicalCount ? `${canonicalCount} msgs` : '',
     relWhen(Number(canonical?.last_active || canonical?.started_at || 0))
   ].filter(Boolean).join(' · ')
+  const canonicalActive = Boolean(canonicalId && (focusedId === canonicalId || focusedId === canonical?.id))
 
   return jsxs('div', {
     children: [
-      jsx(GroupHead, { title: 'Work' }),
+      jsx(GroupHead, {
+        title: 'Work',
+        right: jsx('button', {
+          type: 'button', className: 'bp-link',
+          title: `Start a new chat with ${profileTitle || profile}`,
+          onClick: () => void startProfileNewChat(profile, profileTitle),
+          children: '+ New'
+        })
+      }),
       jsx(CardList, {
         children: [
           canonicalId ? jsxs('button', {
             type: 'button',
-            className: focusedId === canonicalId || focusedId === canonical?.id ? 'bp-item bp-item-on' : 'bp-item',
+            className: canonicalActive ? 'bp-item bp-item-on' : 'bp-item',
             onClick: () => openProfileSession(profile, canonicalId),
             title: String(canonical?.preview || 'Open main bot chat'),
             children: [
@@ -447,7 +525,7 @@ function WorkSection({ profile, canonical }) {
                   jsx('span', { className: 'bp-t2', children: canonicalSub || 'Canonical thread' })
                 ]
               }),
-              jsx(IconChev, {})
+              canonicalActive ? jsx('span', { className: 'bp-active-pill', children: 'Open' }) : jsx(IconChev, {})
             ]
           }, 'canonical') : null,
           ...(q.isLoading
@@ -457,6 +535,7 @@ function WorkSection({ profile, canonical }) {
               : [
                   ...shown.map(s => {
                     const running = Boolean(busyMap[s.id])
+                    const active = focusedId === s.id
                     const title = String(s.title || s.preview || 'Untitled session').trim().replace(/\s+/g, ' ')
                     const model = shortModel(s.model)
                     const sub = running
@@ -464,7 +543,7 @@ function WorkSection({ profile, canonical }) {
                       : [model, relWhen(Number(s.last_active || s.started_at || 0))].filter(Boolean).join(' · ')
                     return jsxs('button', {
                       type: 'button',
-                      className: focusedId === s.id ? 'bp-item bp-item-on' : 'bp-item',
+                      className: active ? 'bp-item bp-item-on' : 'bp-item',
                       onClick: () => openProfileSession(profile, s.id),
                       children: [
                         jsx('span', { className: 'bp-ic', children: running ? jsx(IconSpin, {}) : jsx(IconCheck, {}) }),
@@ -475,7 +554,7 @@ function WorkSection({ profile, canonical }) {
                             sub ? jsx('span', { className: 'bp-t2', children: sub }) : null
                           ]
                         }),
-                        jsx(IconChev, {})
+                        active ? jsx('span', { className: 'bp-active-pill', children: 'Open' }) : jsx(IconChev, {})
                       ]
                     }, s.id)
                   }),
@@ -536,7 +615,7 @@ function FilesSection({ profile, fallbackSessionId }) {
 
   const q = useQuery({
     queryKey: [ID, 'files', profile, targetId],
-    enabled: Boolean(targetId),
+    enabled: Boolean(targetId) && !hidden,
     queryFn: async () => {
       try {
         const res = await req('session.transcript', { limit: 60, order: 'latest', session_id: targetId }, 12000)
@@ -545,7 +624,7 @@ function FilesSection({ profile, fallbackSessionId }) {
         return []
       }
     },
-    staleTime: 20000
+    staleTime: 25000
   })
 
   const files = q.data || []
@@ -589,7 +668,7 @@ function CronSection({ profile }) {
   const q = useQuery({
     queryKey: [ID, 'cron', profile],
     queryFn: () => req('cron.manage', { action: 'list', include_disabled: true, profile }),
-    staleTime: 10000, refetchInterval: 30000
+    staleTime: 15000, refetchInterval: 45000, refetchIntervalInBackground: false
   })
   const [adding, setAdding] = useState(false)
   const [openJob, setOpenJob] = useState(null)
@@ -638,9 +717,14 @@ function CronSection({ profile }) {
               : jobs.map(j => {
                   const enabled = j.enabled !== false
                   const expanded = openJob === j.job_id
+                  const sched = humanCron(j.schedule)
+                  const nextRel = relFuture(j.next_run_at)
                   const sub = enabled
-                    ? (j.next_run_at ? `Next ${whenIso(j.next_run_at)}` : j.schedule)
-                    : `Paused · ${j.schedule}`
+                    ? [sched, nextRel].filter(Boolean).join(' · ')
+                    : `Paused · ${sched}`
+                  const subTitle = j.next_run_at
+                    ? `${j.schedule} · Next: ${whenIso(j.next_run_at)}`
+                    : j.schedule
                   return jsxs('div', {
                     className: 'bp-job-wrap', 'data-off': !enabled ? '' : undefined,
                     children: [
@@ -653,7 +737,7 @@ function CronSection({ profile }) {
                             className: 'bp-tx',
                             children: [
                               jsx('span', { className: 'bp-t1', title: j.name, children: j.name || 'Untitled job' }),
-                              jsx('span', { className: 'bp-t2', children: sub })
+                              jsx('span', { className: 'bp-t2', title: subTitle, children: sub })
                             ]
                           }),
                           jsx(PillToggle, {
@@ -875,15 +959,19 @@ function CapabilitySections({ profile, desc, refetch, focusSection }) {
 
 // ---------- pane ----------
 function BotPanel() {
+  const qc = useQueryClient()
   const profile = String(useValue(host.state.focusedSessionProfile) || useValue(host.state.profile) || 'default').trim() || 'default'
   const busy = Boolean(useValue(host.state.busy))
   const [tab, setTab] = useState('activity')
   const [focusSection, setFocusSection] = useState(null)
   const [editingLook, setEditingLook] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [draftName, setDraftName] = useState('')
   const [, bumpLook] = useState(0)
 
   useEffect(() => {
     setEditingLook(false)
+    setEditingName(false)
   }, [profile])
 
   useEffect(() => {
@@ -918,6 +1006,28 @@ function BotPanel() {
   const subtitle = subParts.join(' · ') || (profile === 'default' ? 'Main profile' : `Profile · ${profile}`)
   const refetch = () => desc.refetch()
 
+  const commitInlineName = async () => {
+    const nextTitle = draftName.trim()
+    setEditingName(false)
+    if (!nextTitle || nextTitle === title) return
+    const merged = { ...look, title: nextTitle }
+    writeSavedAvatar(profile, merged)
+    window.__bloubBots?.setLook?.(profile, { title: nextTitle })
+    try {
+      const existing = prow?.ui_meta?.['hermes-bots'] && typeof prow.ui_meta['hermes-bots'] === 'object'
+        ? { ...prow.ui_meta['hermes-bots'] }
+        : {}
+      const params = { name: profile, ui_meta: { 'hermes-bots': { ...existing, title: nextTitle, custom: true } } }
+      const rev = prow?.ui_meta_revisions?.['hermes-bots']
+      if (typeof rev === 'number') params.ui_meta_expected_revisions = { 'hermes-bots': rev }
+      await req('profiles.configure', params)
+      qc.invalidateQueries({ queryKey: [ID, 'profiles'] })
+      meta.refetch()
+    } catch (e) {
+      say(errMsg(e), 'error')
+    }
+  }
+
   const jumpToSettings = section => {
     setFocusSection(section || null)
     setTab('settings')
@@ -926,7 +1036,6 @@ function BotPanel() {
   return jsxs('div', {
     className: 'bp-root',
     children: [
-      jsx('style', { children: CSS }),
       jsxs('div', {
         className: 'bp-head',
         children: [
@@ -963,7 +1072,26 @@ function BotPanel() {
               jsx('span', { className: 'bp-avatar-edit', 'aria-hidden': true, children: jsx(IconPencil, {}) })
             ]
           }),
-          jsx('h2', { className: 'bp-name', children: title }),
+          editingName
+            ? jsx('input', {
+                className: 'bp-name-input',
+                autoFocus: true,
+                value: draftName,
+                onChange: e => setDraftName(e.target.value),
+                onBlur: () => void commitInlineName(),
+                onKeyDown: e => {
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+                  if (e.key === 'Escape') { e.preventDefault(); setEditingName(false) }
+                },
+                'aria-label': 'Bot name'
+              })
+            : jsx('button', {
+                type: 'button',
+                className: 'bp-name-btn',
+                title: 'Click to rename',
+                onClick: () => { setDraftName(title); setEditingName(true) },
+                children: jsx('h2', { className: 'bp-name', children: title })
+              }),
           jsx('div', { className: 'bp-sub', children: subtitle }),
           editingLook ? jsx(AvatarCustomizer, {
             look, onClose: () => setEditingLook(false), onSaved: () => meta.refetch(), profile, prow
@@ -991,7 +1119,7 @@ function BotPanel() {
         ? jsxs('div', {
             className: 'bp-body',
             children: [
-              jsx(WorkSection, { canonical: prow?.canonical_session || null, profile }),
+              jsx(WorkSection, { canonical: prow?.canonical_session || null, profile, title }),
               jsx(CronSection, { profile }),
               jsx(FilesSection, { fallbackSessionId: prow?.last_session?.id || prow?.canonical_session?.resolved_id || null, profile }),
               desc.data ? jsx(LibraryOverview, { desc: desc.data, onJump: jumpToSettings }) : null
@@ -1045,7 +1173,11 @@ const CSS = `
 .bp-cust-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px}
 .bp-pill-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--mg-hairline-strong,rgba(255,255,255,.11));border-radius:8px;background:var(--mg-raised-2,#232325);color:var(--mg-text-2,#d0d0d0);font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}
 .bp-pill-btn:hover{background:var(--mg-active,rgba(255,255,255,.1));color:var(--mg-text,#f2f2f2)}
-.bp-name{margin:2px 0 0;font-size:17px;font-weight:500;letter-spacing:-.01em;color:var(--mg-text,#f2f2f2)}
+.bp-name-btn{border:0;background:transparent;padding:2px 8px;border-radius:8px;cursor:pointer;transition:background-color 140ms ease}
+.bp-name-btn:hover{background:var(--mg-hover,rgba(255,255,255,.05))}
+.bp-name{margin:0;font-size:17px;font-weight:500;letter-spacing:-.01em;color:var(--mg-text,#f2f2f2)}
+.bp-name-input{width:170px;height:28px;padding:0 8px;border-radius:8px;border:1px solid var(--mg-hairline-strong,rgba(255,255,255,.16));background:var(--mg-raised,#1c1c1e);color:var(--mg-text,#f2f2f2);font-size:15px;font-weight:500;text-align:center;outline:none}
+.bp-active-pill{flex:none;font-size:11px;font-weight:500;color:var(--mg-text-2,#b0b0b0);background:var(--mg-raised-2,#28282a);padding:2px 7px;border-radius:999px}
 .bp-sub{font-size:12.5px;color:var(--mg-text-3,#8e8e8e);margin-top:-3px}
 .bp-seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;margin-top:4px}
 .bp-seg button{height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13px;color:var(--mg-text-3,#8e8e8e);cursor:pointer;transition:background-color 140ms ease,color 140ms ease}
@@ -1097,6 +1229,13 @@ export default {
   name: 'Bot Panel',
   register(ctx) {
     panelCtx = ctx
+    let styleEl = document.getElementById('bp-styles')
+    if (!styleEl) {
+      styleEl = document.createElement('style')
+      styleEl.id = 'bp-styles'
+      styleEl.textContent = CSS
+      document.head.appendChild(styleEl)
+    }
     let unregister = null
     let disposed = false
     let open = false
@@ -1139,6 +1278,7 @@ export default {
       disposed = true
       if (panelCtx === ctx) panelCtx = null
       window.removeEventListener('bb:toggle-bot-panel', toggle)
+      document.getElementById('bp-styles')?.remove()
       try { unregister?.() } catch {}
       unregister = null
     })

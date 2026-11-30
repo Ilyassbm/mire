@@ -156,7 +156,8 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
   cursor: pointer;
   transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
 }
-#bb-pill-menu .bb-pill-opt:hover { background: var(--mg-hover); color: var(--mg-text); }
+#bb-pill-menu .bb-pill-opt:hover,
+#bb-pill-menu .bb-pill-opt:focus-visible { background: var(--mg-hover); color: var(--mg-text); outline: none; }
 #bb-pill-menu .bb-pill-opt[data-bb-current] { color: var(--mg-text); font-weight: 500; }
 #bb-pill-menu .bb-pill-opt-ic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; }
 #bb-pill-menu .bb-pill-opt-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -107,28 +107,43 @@ function usageWindowOrder(label) {
   return 5
 }
 
-function usageFormatReset(ms, nowMs) {
+function usageFormatReset(ms, nowMs, compact = false) {
   if (!ms || ms <= nowMs) {
     return ''
   }
 
   const totalMin = Math.max(1, Math.round((ms - nowMs) / 60_000))
+  const prefix = compact ? '' : 'Resets in '
 
   if (totalMin < 60) {
-    return `Resets in ${totalMin}m`
+    return `${prefix}${totalMin}m`
   }
 
   const hours = Math.floor(totalMin / 60)
   const mins = totalMin % 60
 
   if (hours < 24) {
-    return mins ? `Resets in ${hours}h ${mins}m` : `Resets in ${hours}h`
+    return mins ? `${prefix}${hours}h ${mins}m` : `${prefix}${hours}h`
   }
 
   const days = Math.floor(hours / 24)
   const remH = hours % 24
 
-  return remH ? `Resets in ${days}d ${remH}h` : `Resets in ${days}d`
+  return remH ? `${prefix}${days}d ${remH}h` : `${prefix}${days}d`
+}
+
+function usageRenderKey(groups, collapsed, nowMs) {
+  const parts = [collapsed ? '1' : '0']
+
+  for (const g of groups) {
+    parts.push(g.name)
+
+    for (const w of g.windows) {
+      parts.push(`${w.label}=${w.remaining}@${usageFormatReset(w.resetMs, nowMs, true)}`)
+    }
+  }
+
+  return parts.join('|')
 }
 
 function usageTone(remaining) {
@@ -333,12 +348,33 @@ MODULES.push({
     let groups = []
     let inflight = null
     let lastFetched = 0
+    let lastRenderKey = ''
+    let lastFootH = -1
+    let lastBoxH = -1
     let coldRetried = false
+    let discoveredProfiles = false
+    const meteredProfiles = new Set(['default'])
     let coldTimer = 0
     let busyTimer = 0
     let pollTimer = 0
     let mountTimer = 0
     let mountedZone = null
+
+    const openProviderSettings = () => {
+      try {
+        if (typeof sdk.host?.navigate === 'function') {
+          sdk.host.navigate('/settings')
+
+          return
+        }
+      } catch {
+        // Fall through to surface registry.
+      }
+
+      const settingsSurface = SHARED.surfaces?.find?.(s => s?.key === 'settings')
+
+      settingsSurface?.run?.()
+    }
 
     const clearZoneSpace = () => {
       if (mountedZone) {
@@ -346,6 +382,9 @@ MODULES.push({
         mountedZone.style.removeProperty('--mg-footer-h')
         mountedZone = null
       }
+
+      lastFootH = -1
+      lastBoxH = -1
     }
 
     const syncSpace = (hostEl, box) => {
@@ -365,11 +404,18 @@ MODULES.push({
       const footH = foot ? Math.ceil(foot.getBoundingClientRect().height) : 0
       const boxH = box ? Math.ceil(box.getBoundingClientRect().height) : 0
 
-      hostEl.style.setProperty('--mg-footer-h', `${footH}px`)
-      hostEl.style.setProperty('--mg-usage-h', `${boxH}px`)
+      if (footH !== lastFootH) {
+        lastFootH = footH
+        hostEl.style.setProperty('--mg-footer-h', `${footH}px`)
+      }
+
+      if (boxH !== lastBoxH) {
+        lastBoxH = boxH
+        hostEl.style.setProperty('--mg-usage-h', `${boxH}px`)
+      }
     }
 
-    const render = () => {
+    const render = (force = false) => {
       if (disposed) {
         return
       }
@@ -377,7 +423,11 @@ MODULES.push({
       const existing = document.getElementById('mg-usage-limits')
 
       if (!groups.length) {
-        existing?.remove()
+        if (existing) {
+          existing.remove()
+        }
+
+        lastRenderKey = ''
         clearZoneSpace()
 
         return
@@ -392,6 +442,17 @@ MODULES.push({
         return
       }
 
+      const footer = hostEl.querySelector(':scope > #mf-footer')
+      const nowMs = Date.now()
+      const nextKey = usageRenderKey(groups, collapsed, nowMs)
+      const properlyPlaced =
+        existing && existing.parentElement === hostEl && (!footer || existing.nextElementSibling === footer)
+
+      // Zero DOM churn & zero layout read when nothing changed.
+      if (!force && properlyPlaced && nextKey === lastRenderKey) {
+        return
+      }
+
       let box = existing
 
       if (!box) {
@@ -399,11 +460,14 @@ MODULES.push({
         box.id = 'mg-usage-limits'
         box.className = 'mg-usage-mini'
         box.setAttribute('aria-label', 'Usage limits')
+        box.addEventListener('contextmenu', event => {
+          event.preventDefault()
+          event.stopPropagation()
+          openProviderSettings()
+        })
       }
 
-      const footer = hostEl.querySelector(':scope > #mf-footer')
-
-      if (box.parentElement !== hostEl || (footer && box.nextElementSibling !== footer)) {
+      if (!properlyPlaced) {
         if (footer) {
           hostEl.insertBefore(box, footer)
         } else {
@@ -411,7 +475,6 @@ MODULES.push({
         }
       }
 
-      const nowMs = Date.now()
       const frag = document.createDocumentFragment()
 
       // Header row: "Usage" (click to fold/unfold) + tightest summary when folded
@@ -420,10 +483,11 @@ MODULES.push({
       head.type = 'button'
       head.className = 'mg-usage-head'
       head.setAttribute('aria-expanded', String(!collapsed))
+      head.title = collapsed ? 'Expand usage limits (right-click for Settings)' : 'Collapse usage limits (right-click for Settings)'
       head.onclick = () => {
         collapsed = !collapsed
         usageWriteCollapsed(collapsed)
-        render()
+        render(true)
 
         if (!collapsed) {
           void fetchUsage(false)
@@ -442,11 +506,15 @@ MODULES.push({
 
         if (tightest) {
           const tone = usageTone(tightest.remaining)
+          const shortReset = tone === 'crit' ? usageFormatReset(tightest.resetMs, nowMs, true) : ''
           const sum = document.createElement('span')
 
           sum.className = 'mg-usage-summary'
           sum.dataset.tone = tone
-          sum.append(document.createTextNode(`${tightest.remaining}% left`), usageRingSvg(tightest.remaining, tone))
+          sum.append(
+            document.createTextNode(shortReset ? `${tightest.remaining}% · ${shortReset}` : `${tightest.remaining}% left`),
+            usageRingSvg(tightest.remaining, tone)
+          )
           head.appendChild(sum)
         }
       } else {
@@ -474,10 +542,13 @@ MODULES.push({
 
           sec.className = 'mg-usage-group'
 
-          const gTitle = document.createElement('div')
+          const gTitle = document.createElement('button')
 
+          gTitle.type = 'button'
           gTitle.className = 'mg-usage-provider'
           gTitle.textContent = group.name
+          gTitle.title = 'Open provider settings'
+          gTitle.onclick = () => openProviderSettings()
           sec.appendChild(gTitle)
 
           for (const w of group.windows) {
@@ -529,6 +600,7 @@ MODULES.push({
 
       box.replaceChildren(frag)
       box.toggleAttribute('data-collapsed', collapsed)
+      lastRenderKey = nextKey
       syncSpace(hostEl, box)
     }
 
@@ -546,35 +618,48 @@ MODULES.push({
       }
 
       const activeProfile = String(sdk.host?.state?.focusedSessionProfile?.get?.() || sdk.host?.state?.profile?.get?.() || '').trim()
+      const knownProfiles = (SHARED.profiles?.snapshot?.()?.items || []).map(item => item?.name).filter(Boolean)
+      const isDiscovery = !discoveredProfiles && knownProfiles.length > 0
+      const targets = isDiscovery
+        ? [...new Set(['default', activeProfile, ...knownProfiles].filter(Boolean))].slice(0, 6)
+        : [...new Set(['default', activeProfile, ...meteredProfiles].filter(Boolean))]
 
       inflight = (async () => {
-        const optionCalls = [
-          sdk.host.request('model.options', { explicit_only: false, include_unconfigured: false }, 25_000).catch(() => null)
-        ]
-
-        if (activeProfile && activeProfile !== 'default') {
-          optionCalls.push(
+        const optionResults = await Promise.all(
+          targets.map(profile =>
             sdk.host
-              .request('model.options', { explicit_only: false, include_unconfigured: false, profile: activeProfile }, 25_000)
-              .catch(() => null)
+              .request(
+                'model.options',
+                profile === 'default'
+                  ? { explicit_only: false, include_unconfigured: false }
+                  : { explicit_only: false, include_unconfigured: false, profile },
+                25_000
+              )
+              .then(res => ({ profile, res }))
+              .catch(() => ({ profile, res: null }))
           )
-        }
-
-        const optionResults = await Promise.all(optionCalls)
+        )
 
         if (disposed) {
           return
         }
 
+        const nowMs = Date.now()
         const merged = []
 
-        for (const res of optionResults) {
-          if (Array.isArray(res?.providers)) {
-            merged.push(...res.providers)
-          }
+        if (isDiscovery) {
+          discoveredProfiles = true
         }
 
-        const nowMs = Date.now()
+        for (const { profile, res } of optionResults) {
+          if (Array.isArray(res?.providers)) {
+            merged.push(...res.providers)
+
+            if (usageExtract(res.providers, nowMs).length > 0) {
+              meteredProfiles.add(profile)
+            }
+          }
+        }
 
         lastFetched = nowMs
         groups = usageExtract(merged, nowMs)
@@ -597,12 +682,23 @@ MODULES.push({
     const stopGateway = sdk.host?.state?.gateway?.listen?.(() => {
       if (sdk.host?.state?.gateway?.get?.() === 'open') {
         coldRetried = false
+        discoveredProfiles = false
         void fetchUsage(true)
       }
     })
 
     if (typeof stopGateway === 'function') {
       undo.push(stopGateway)
+    }
+
+    if (typeof SHARED.profiles?.subscribe === 'function') {
+      undo.push(
+        SHARED.profiles.subscribe(() => {
+          if (!discoveredProfiles && (SHARED.profiles.snapshot?.()?.items?.length || 0) > 1) {
+            void fetchUsage(true)
+          }
+        })
+      )
     }
 
     let wasBusy = Boolean(sdk.host?.state?.busy?.get?.())
@@ -635,12 +731,12 @@ MODULES.push({
       document.removeEventListener('visibilitychange', onFocus)
     })
 
-    // Keep attached across sidebar mode swaps (Sessions <-> Bots).
+    // Lightweight check: re-attaches after sidebar mode swaps or minute rollovers, no-op otherwise.
     mountTimer = window.setInterval(() => {
       if (!document.hidden && groups.length) {
         render()
       }
-    }, 2_000)
+    }, 3_000)
 
     pollTimer = window.setInterval(() => {
       if (!document.hidden) {

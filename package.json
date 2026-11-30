@@ -9,6 +9,7 @@
     "build": "node build.mjs",
     "release": "node build.mjs --release",
     "install-local": "node build.mjs --install",
+    "install-full": "node scripts/install-full.mjs",
     "doctor": "node scripts/doctor.mjs",
     "test": "node --test \"test/*.test.mjs\""
   }

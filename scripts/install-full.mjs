@@ -1,0 +1,58 @@
+// Build Monograph with its full add-ons (bots + owner-rows) in an isolated
+// temp directory so `config.local.json` is never polluted, syntax-check all
+// three plugins, and write them in-place into `~/.hermes/desktop-plugins/`
+// (preserving inodes so Hermes Desktop hot-reloads cleanly).
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const hermesPlugins = path.join(os.homedir(), '.hermes', 'desktop-plugins')
+const installMirror = path.join(os.homedir(), '.hermes', 'monograph-install', 'installed', 'desktop-plugins')
+
+function copyInPlace(srcFile, dstFile) {
+  fs.mkdirSync(path.dirname(dstFile), { recursive: true })
+  fs.writeFileSync(dstFile, fs.readFileSync(srcFile))
+}
+
+function checkSyntax(file) {
+  execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' })
+}
+
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'monograph-full-'))
+
+try {
+  for (const entry of ['build.mjs', 'package.json', 'src']) {
+    fs.cpSync(path.join(root, entry), path.join(stage, entry), { recursive: true })
+  }
+
+  fs.writeFileSync(path.join(stage, 'config.local.json'), `${JSON.stringify({ addons: ['bots', 'owner-rows'] })}\n`)
+  execFileSync(process.execPath, ['build.mjs'], { cwd: stage, stdio: 'inherit' })
+
+  const targets = [
+    { name: 'monograph', src: path.join(stage, 'dist', 'plugin.js') },
+    { name: 'bloub-bots', src: path.join(root, 'extras', 'desktop-plugins', 'bloub-bots', 'plugin.js') },
+    { name: 'bot-panel', src: path.join(root, 'extras', 'desktop-plugins', 'bot-panel', 'plugin.js') }
+  ]
+
+  for (const { name, src } of targets) {
+    checkSyntax(src)
+    const dst = path.join(hermesPlugins, name, 'plugin.js')
+
+    copyInPlace(src, dst)
+
+    const mirrorDst = path.join(installMirror, name, 'plugin.js')
+
+    if (fs.existsSync(mirrorDst)) {
+      copyInPlace(src, mirrorDst)
+    }
+
+    const kb = (fs.statSync(dst).size / 1024).toFixed(1)
+
+    console.log(`installed ${name} -> ${dst} (${kb} KB)`)
+  }
+} finally {
+  fs.rmSync(stage, { force: true, recursive: true })
+}
