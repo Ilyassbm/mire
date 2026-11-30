@@ -8,7 +8,7 @@
 const USAGE_POLL_MS = 60_000
 const USAGE_COLD_RETRY_MS = 4_000
 const USAGE_FOCUS_MIN_MS = 25_000
-const USAGE_COLLAPSED_KEY = 'monograph.usage.collapsed'
+const USAGE_PINNED_KEY = 'monograph.usage.pinned'
 const USAGE_RING_R = 7.5
 const USAGE_RING_C = 2 * Math.PI * USAGE_RING_R
 
@@ -324,17 +324,17 @@ function usageRingSvg(remaining, tone) {
   return svg
 }
 
-function usageReadCollapsed() {
+function usageReadPinned() {
   try {
-    return window.localStorage.getItem(USAGE_COLLAPSED_KEY) === '1'
+    return window.localStorage.getItem(USAGE_PINNED_KEY) === '1'
   } catch {
     return false
   }
 }
 
-function usageWriteCollapsed(value) {
+function usageWritePinned(value) {
   try {
-    window.localStorage.setItem(USAGE_COLLAPSED_KEY, value ? '1' : '0')
+    window.localStorage.setItem(USAGE_PINNED_KEY, value ? '1' : '0')
   } catch {
     // Storage unavailable.
   }
@@ -344,7 +344,7 @@ MODULES.push({
   id: 'usage-limits',
   start() {
     let disposed = false
-    let collapsed = usageReadCollapsed()
+    let pinned = usageReadPinned()
     let groups = []
     let inflight = null
     let lastFetched = 0
@@ -374,6 +374,31 @@ MODULES.push({
       const settingsSurface = SHARED.surfaces?.find?.(s => s?.key === 'settings')
 
       settingsSurface?.run?.()
+    }
+
+    const setPinned = (next, dismissHover = false) => {
+      pinned = Boolean(next)
+      usageWritePinned(pinned)
+
+      const box = document.getElementById('mg-usage-limits')
+
+      if (box) {
+        box.toggleAttribute('data-mg-pinned', pinned)
+
+        if (dismissHover && !pinned) {
+          box.setAttribute('data-mg-dismissed', '')
+        } else {
+          box.removeAttribute('data-mg-dismissed')
+        }
+
+        const head = box.querySelector('.mg-usage-head')
+
+        head?.setAttribute('aria-expanded', String(pinned))
+      }
+
+      if (pinned) {
+        void fetchUsage(false)
+      }
     }
 
     const clearZoneSpace = () => {
@@ -444,7 +469,7 @@ MODULES.push({
 
       const footer = hostEl.querySelector(':scope > #mf-footer')
       const nowMs = Date.now()
-      const nextKey = usageRenderKey(groups, collapsed, nowMs)
+      const nextKey = usageRenderKey(groups, pinned, nowMs)
       const properlyPlaced =
         existing && existing.parentElement === hostEl && (!footer || existing.nextElementSibling === footer)
 
@@ -460,6 +485,12 @@ MODULES.push({
         box.id = 'mg-usage-limits'
         box.className = 'mg-usage-mini'
         box.setAttribute('aria-label', 'Usage limits')
+        box.addEventListener('mouseleave', () => {
+          box.removeAttribute('data-mg-dismissed')
+        })
+        box.addEventListener('mouseenter', () => {
+          void fetchUsage(false)
+        })
         box.addEventListener('contextmenu', event => {
           event.preventDefault()
           event.stopPropagation()
@@ -477,129 +508,161 @@ MODULES.push({
 
       const frag = document.createDocumentFragment()
 
-      // Header row: "Usage" (click to fold/unfold) + tightest summary when folded
+      // Floating popover shown on hover or while toggled open (pinned).
+      const pop = document.createElement('div')
+
+      pop.className = 'mg-usage-popover'
+      pop.setAttribute('role', 'region')
+      pop.setAttribute('aria-label', 'Usage details')
+
+      const popHead = document.createElement('div')
+
+      popHead.className = 'mg-usage-pop-head'
+
+      const popTitle = document.createElement('span')
+
+      popTitle.className = 'mg-usage-pop-title'
+      popTitle.textContent = 'Usage limits'
+
+      const refreshBtn = document.createElement('button')
+
+      refreshBtn.type = 'button'
+      refreshBtn.className = 'mg-usage-refresh'
+      refreshBtn.title = 'Refresh usage'
+      refreshBtn.setAttribute('aria-label', 'Refresh usage')
+      refreshBtn.textContent = '↻'
+      refreshBtn.onclick = event => {
+        event.stopPropagation()
+        void fetchUsage(true)
+      }
+      popHead.append(popTitle, refreshBtn)
+      pop.appendChild(popHead)
+
+      const body = document.createElement('div')
+
+      body.className = 'mg-usage-body'
+
+      for (const group of groups) {
+        const sec = document.createElement('div')
+
+        sec.className = 'mg-usage-group'
+
+        const gTitle = document.createElement('button')
+
+        gTitle.type = 'button'
+        gTitle.className = 'mg-usage-provider'
+        gTitle.textContent = group.name
+        gTitle.title = 'Open provider settings'
+        gTitle.onclick = () => openProviderSettings()
+        sec.appendChild(gTitle)
+
+        for (const w of group.windows) {
+          const tone = usageTone(w.remaining)
+          const reset = usageFormatReset(w.resetMs, nowMs)
+          const row = document.createElement('div')
+
+          row.className = 'mg-usage-win'
+          row.dataset.tone = tone
+          row.title = `${group.name} · ${w.label}: ${w.remaining}% left (${w.used}% used)${reset ? ` · ${reset}` : ''}`
+
+          const left = document.createElement('div')
+
+          left.className = 'mg-usage-win-l'
+
+          const lbl = document.createElement('div')
+
+          lbl.className = 'mg-usage-win-name'
+          lbl.textContent = w.label
+          left.appendChild(lbl)
+
+          if (reset) {
+            const rst = document.createElement('div')
+
+            rst.className = 'mg-usage-win-reset'
+            rst.textContent = reset
+            left.appendChild(rst)
+          }
+
+          const right = document.createElement('div')
+
+          right.className = 'mg-usage-win-r'
+
+          const pct = document.createElement('span')
+
+          pct.className = 'mg-usage-win-pct'
+          pct.textContent = `${w.remaining}% left`
+          right.append(pct, usageRingSvg(w.remaining, tone))
+
+          row.append(left, right)
+          sec.appendChild(row)
+        }
+
+        body.appendChild(sec)
+      }
+
+      pop.appendChild(body)
+      frag.appendChild(pop)
+
+      // Compact single-line toggle trigger anchored above the sidebar footer.
       const head = document.createElement('button')
 
       head.type = 'button'
       head.className = 'mg-usage-head'
-      head.setAttribute('aria-expanded', String(!collapsed))
-      head.title = collapsed ? 'Expand usage limits (right-click for Settings)' : 'Collapse usage limits (right-click for Settings)'
+      head.setAttribute('aria-expanded', String(pinned))
+      head.title = 'Hover to inspect, click to pin/unpin (right-click for Settings)'
       head.onclick = () => {
-        collapsed = !collapsed
-        usageWriteCollapsed(collapsed)
-        render(true)
-
-        if (!collapsed) {
-          void fetchUsage(false)
-        }
+        setPinned(!pinned, true)
       }
+
+      const headLeft = document.createElement('span')
+
+      headLeft.className = 'mg-usage-head-l'
+
+      const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+
+      chev.setAttribute('viewBox', '0 0 16 16')
+      chev.setAttribute('width', '12')
+      chev.setAttribute('height', '12')
+      chev.setAttribute('fill', 'none')
+      chev.setAttribute('stroke', 'currentColor')
+      chev.setAttribute('stroke-width', '1.8')
+      chev.setAttribute('stroke-linecap', 'round')
+      chev.setAttribute('stroke-linejoin', 'round')
+      chev.setAttribute('aria-hidden', 'true')
+      chev.setAttribute('class', 'mg-usage-chev')
+      const chevPath = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+
+      chevPath.setAttribute('d', 'm4.5 9.5 3.5-3.5 3.5 3.5')
+      chev.appendChild(chevPath)
 
       const title = document.createElement('span')
 
       title.className = 'mg-usage-title'
       title.textContent = 'Usage'
-      head.appendChild(title)
+      headLeft.append(chev, title)
+      head.appendChild(headLeft)
 
-      if (collapsed) {
-        const allWins = groups.flatMap(g => g.windows)
-        const tightest = [...allWins].sort((a, b) => a.remaining - b.remaining)[0]
+      const allWins = groups.flatMap(g => g.windows)
+      const tightest = [...allWins].sort((a, b) => a.remaining - b.remaining)[0]
 
-        if (tightest) {
-          const tone = usageTone(tightest.remaining)
-          const shortReset = tone === 'crit' ? usageFormatReset(tightest.resetMs, nowMs, true) : ''
-          const sum = document.createElement('span')
+      if (tightest) {
+        const tone = usageTone(tightest.remaining)
+        const shortReset = tone === 'crit' ? usageFormatReset(tightest.resetMs, nowMs, true) : ''
+        const sum = document.createElement('span')
 
-          sum.className = 'mg-usage-summary'
-          sum.dataset.tone = tone
-          sum.append(
-            document.createTextNode(shortReset ? `${tightest.remaining}% · ${shortReset}` : `${tightest.remaining}% left`),
-            usageRingSvg(tightest.remaining, tone)
-          )
-          head.appendChild(sum)
-        }
-      } else {
-        const refreshBtn = document.createElement('span')
-
-        refreshBtn.className = 'mg-usage-refresh'
-        refreshBtn.title = 'Refresh usage'
-        refreshBtn.textContent = '↻'
-        refreshBtn.onclick = event => {
-          event.stopPropagation()
-          void fetchUsage(true)
-        }
-        head.appendChild(refreshBtn)
+        sum.className = 'mg-usage-summary'
+        sum.dataset.tone = tone
+        sum.append(
+          document.createTextNode(shortReset ? `${tightest.remaining}% · ${shortReset}` : `${tightest.remaining}% left`),
+          usageRingSvg(tightest.remaining, tone)
+        )
+        head.appendChild(sum)
       }
 
       frag.appendChild(head)
 
-      if (!collapsed) {
-        const body = document.createElement('div')
-
-        body.className = 'mg-usage-body'
-
-        for (const group of groups) {
-          const sec = document.createElement('div')
-
-          sec.className = 'mg-usage-group'
-
-          const gTitle = document.createElement('button')
-
-          gTitle.type = 'button'
-          gTitle.className = 'mg-usage-provider'
-          gTitle.textContent = group.name
-          gTitle.title = 'Open provider settings'
-          gTitle.onclick = () => openProviderSettings()
-          sec.appendChild(gTitle)
-
-          for (const w of group.windows) {
-            const tone = usageTone(w.remaining)
-            const reset = usageFormatReset(w.resetMs, nowMs)
-            const row = document.createElement('div')
-
-            row.className = 'mg-usage-win'
-            row.dataset.tone = tone
-            row.title = `${group.name} · ${w.label}: ${w.remaining}% left (${w.used}% used)${reset ? ` · ${reset}` : ''}`
-
-            const left = document.createElement('div')
-
-            left.className = 'mg-usage-win-l'
-
-            const lbl = document.createElement('div')
-
-            lbl.className = 'mg-usage-win-name'
-            lbl.textContent = w.label
-            left.appendChild(lbl)
-
-            if (reset) {
-              const rst = document.createElement('div')
-
-              rst.className = 'mg-usage-win-reset'
-              rst.textContent = reset
-              left.appendChild(rst)
-            }
-
-            const right = document.createElement('div')
-
-            right.className = 'mg-usage-win-r'
-
-            const pct = document.createElement('span')
-
-            pct.className = 'mg-usage-win-pct'
-            pct.textContent = `${w.remaining}% left`
-            right.append(pct, usageRingSvg(w.remaining, tone))
-
-            row.append(left, right)
-            sec.appendChild(row)
-          }
-
-          body.appendChild(sec)
-        }
-
-        frag.appendChild(body)
-      }
-
       box.replaceChildren(frag)
-      box.toggleAttribute('data-collapsed', collapsed)
+      box.toggleAttribute('data-mg-pinned', pinned)
       lastRenderKey = nextKey
       syncSpace(hostEl, box)
     }
@@ -724,11 +787,34 @@ MODULES.push({
       }
     }
 
+    const onOutsideDown = event => {
+      if (!pinned) {
+        return
+      }
+
+      const box = document.getElementById('mg-usage-limits')
+
+      if (box && !box.contains(event.target)) {
+        setPinned(false)
+      }
+    }
+
+    const onKeyDown = event => {
+      if (pinned && event.key === 'Escape') {
+        event.preventDefault()
+        setPinned(false, true)
+      }
+    }
+
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
+    window.addEventListener('pointerdown', onOutsideDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
     undo.push(() => {
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
+      window.removeEventListener('pointerdown', onOutsideDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
     })
 
     // Lightweight check: re-attaches after sidebar mode swaps or minute rollovers, no-op otherwise.

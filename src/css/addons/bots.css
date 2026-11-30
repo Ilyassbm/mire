@@ -95,7 +95,7 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
 /* ── Left zone: sessions and bots share one column ── */
 [data-bb-left-zone] { position: relative !important; }
 [data-bb-left-zone] > #mf-footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--mg-surface); }
-[data-bb-left-zone] > #mg-usage-limits { position: absolute; left: 0; right: 0; bottom: var(--mg-footer-h, 52px); z-index: 5; background: var(--mg-surface); }
+[data-bb-left-zone] > #mg-usage-limits { position: absolute; left: 0; right: 0; bottom: var(--mg-footer-h, 52px); z-index: 20; background: var(--mg-surface); }
 [data-bb-left-zone] > :not([data-panel-header]):not(#mf-footer):not(#mg-usage-limits):not(#bb-collapse) { padding-bottom: calc(58px + var(--mg-usage-h, 0px)); }
 [data-bb-left-zone] .uppercase { text-transform: none !important; letter-spacing: 0 !important; font-size: var(--mg-fs-meta) !important; font-weight: 500 !important; color: var(--mg-text-3) !important; }
 [data-bb-sidebar-tabs] { display: none !important; }
