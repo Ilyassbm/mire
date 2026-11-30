@@ -308,41 +308,37 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
 #bb-group-cust .bb-gc-btn:hover { background: var(--mg-active); color: var(--mg-text); }
 #bb-group-cust .bb-gc-btn.on { border-color: var(--mg-hairline-bold); color: var(--mg-text); }
 
-/* ── Group chat workspace: Monograph flat header, clickable member chips, right-aligned user bubble ── */
+/* ── Group chat workspace: floating top pill (#bb-group-pill, matching #bb-pill) + hidden bulky header ── */
+[data-bb-group-workspace] { position: relative !important; }
 [data-bb-group-header] {
-  background: var(--mg-canvas, var(--mg-surface)) !important;
-  border-bottom: 1px solid var(--mg-hairline) !important;
-  padding-top: 10px !important; padding-bottom: 10px !important;
+  position: absolute !important; width: 0 !important; height: 0 !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important;
+  overflow: hidden !important; opacity: 0 !important; pointer-events: none !important;
 }
-[data-bb-group-header] .bb-gh-av {
-  flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; margin: 0 4px 0 2px;
-  border: 0; border-radius: 9999px; background: transparent; cursor: pointer;
-  transition: transform var(--mg-dur-2) var(--mg-ease-spring);
+[data-bb-group-workspace] > div:has([data-room-message]) {
+  padding-top: 52px !important;
 }
-[data-bb-group-header] .bb-gh-av:hover { transform: scale(1.08); }
-[data-bb-group-header] .bb-gh-btn {
-  width: 28px; height: 28px; border: 0; border-radius: 9999px !important;
-  display: grid; place-items: center; background: var(--mg-raised); color: var(--mg-text-2);
-  cursor: pointer; margin-right: 4px;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+#bb-group-pill {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 35;
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 11px 0 5px;
+  border-radius: 9999px; background: var(--mg-raised); border: 1px solid var(--mg-hairline-strong);
+  font-size: var(--mg-fs-ui); font-weight: 500; color: var(--mg-text);
+  pointer-events: auto; cursor: pointer; white-space: nowrap;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
-[data-bb-group-header] .bb-gh-btn:hover { background: var(--mg-raised-2); color: var(--mg-text); }
-[data-bb-group-header] .bb-gh-btn[data-bb-on] { background: var(--mg-active); color: var(--mg-text); }
-[data-bb-group-header] [data-member-status] {
-  max-width: 210px !important; height: 26px !important; padding: 0 10px 0 4px !important;
-  border-radius: 9999px !important; background: var(--mg-raised) !important;
-  border: 1px solid var(--mg-hairline) !important; cursor: pointer;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+#bb-group-pill:hover { background: var(--mg-raised-2); border-color: var(--mg-hairline-bold); }
+#bb-group-pill:active { transform: translateX(-50%) scale(var(--mg-press-scale)); }
+#bb-group-pill .bb-gp-ic { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
+#bb-group-pill .bb-gp-meta {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 500; color: var(--mg-text-3); font-variant-numeric: tabular-nums;
 }
-[data-bb-group-header] [data-member-status]:hover {
-  background: var(--mg-raised-2) !important; border-color: var(--mg-hairline-strong) !important;
+#bb-group-pill[data-bb-status="working"] .bb-gp-meta { color: #3fb26b; }
+#bb-group-pill[data-bb-status="working"] .bb-gp-meta::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: #3fb26b;
 }
-[data-bb-group-header] [data-member-status="working"] {
-  border-color: color-mix(in srgb, #3fb26b 45%, var(--mg-hairline)) !important;
-}
-[data-bb-group-header] [data-member-status="failed"],
-[data-bb-group-header] [data-member-status="unavailable"] {
-  border-color: color-mix(in srgb, #e5534b 40%, var(--mg-hairline)) !important;
+#bb-group-pill[data-bb-status="failed"] .bb-gp-meta::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; background: #e5534b;
 }
 
 /* Group messages: user bubble on the right (mockup .msg.user), clean member rows & error notices */

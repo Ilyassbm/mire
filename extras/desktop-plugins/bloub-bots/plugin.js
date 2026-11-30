@@ -774,6 +774,7 @@ function setGroupPref(name, patch) {
   renderHero()
   renderGroups()
   renderGroupWorkspace()
+  window.dispatchEvent(new CustomEvent('bb:group-changed', { detail: { name } }))
 }
 function resizeGroupImage(file, size = 256) {
   return new Promise((resolve, reject) => {
@@ -1067,75 +1068,131 @@ function insertMentionIntoRoomComposer(memberName) {
   try { input.setSelectionRange(next.length, next.length) } catch {}
 }
 
-function renderGroupWorkspace() {
-  const header = document.querySelector('header:has([data-member-status])')
-  if (!header) return
-  __set(header, 'data-bb-group-header', '')
+function findActiveGroupHeader() {
+  for (const header of document.querySelectorAll('header:has([data-member-status])')) {
+    const ws = header.parentElement
+    if (!ws || !ws.offsetParent || ws.closest('[inert], [aria-hidden="true"]:not([data-aria-hidden])')) continue
+    return { header, workspace: ws }
+  }
+  return null
+}
+
+function getActiveGroupInfo() {
+  const found = findActiveGroupHeader()
+  if (!found) return null
+  const { header, workspace } = found
   const topRow = header.querySelector('div > div')
   const titleNode = topRow?.querySelector('h2, button span.truncate')
   const rawName = header.getAttribute('data-bb-group-name') || titleNode?.textContent?.trim() || ''
-  if (!rawName) return
-  __set(header, 'data-bb-group-name', rawName)
+  if (!rawName) return null
   const pref = getGroupPref(rawName)
-  if (titleNode && pref.title && titleNode.textContent !== pref.title) titleNode.textContent = pref.title
-  if (pref.color) header.style.setProperty('--bb-group-accent', pref.color)
-  else header.style.removeProperty('--bb-group-accent')
-
-  // Group avatar in header
   const members = [...header.querySelectorAll('[data-member-status]')].map(li => {
-    const face = li.querySelector('svg[data-bot-face]')?.getAttribute('data-bot-face')
-    if (face) return face
-    return li.querySelector('.font-medium')?.textContent?.trim() || ''
-  }).filter(Boolean)
-  if (topRow) {
-    let headAv = topRow.querySelector(':scope > .bb-gh-av')
-    if (!headAv) {
-      headAv = document.createElement('button')
-      headAv.type = 'button'; headAv.className = 'bb-gh-av'
-      headAv.title = 'Customize group'
-      headAv.onclick = () => openGroupCustomizer(rawName, headAv)
-      const backBtn = topRow.querySelector('button[aria-label]')
-      if (backBtn && backBtn.nextSibling) topRow.insertBefore(headAv, backBtn.nextSibling)
-      else topRow.prepend(headAv)
-    }
-    paintGroupAvatar(headAv, roomHeaderAvs, { name: rawName, members, size: 30, pref })
-
-    // Pin + Customize action buttons in header trailing cluster
-    const trailing = topRow.querySelector('.ml-auto')
-    if (trailing) {
-      let pinBtn = trailing.querySelector(':scope > .bb-gh-pin')
-      if (!pinBtn) {
-        pinBtn = document.createElement('button')
-        pinBtn.type = 'button'; pinBtn.className = 'bb-gh-btn bb-gh-pin'
-        pinBtn.innerHTML = PIN_SVG
-        pinBtn.onclick = () => setGroupPref(rawName, { pinned: !getGroupPref(rawName).pinned })
-        trailing.prepend(pinBtn)
-      }
-      pinBtn.toggleAttribute('data-bb-on', Boolean(pref.pinned))
-      pinBtn.setAttribute('aria-pressed', String(Boolean(pref.pinned)))
-      pinBtn.title = pref.pinned ? 'Unpin group from sidebar top' : 'Pin group to sidebar top'
-
-      let custBtn = trailing.querySelector(':scope > .bb-gh-cust')
-      if (!custBtn) {
-        custBtn = document.createElement('button')
-        custBtn.type = 'button'; custBtn.className = 'bb-gh-btn bb-gh-cust'
-        custBtn.innerHTML = PALETTE_SVG
-        custBtn.title = 'Customize group avatar & colour'
-        custBtn.onclick = () => openGroupCustomizer(rawName, custBtn)
-        pinBtn.after(custBtn)
-      }
-    }
+    const face = li.querySelector('svg[data-bot-face]')?.getAttribute('data-bot-face') || ''
+    const label = li.querySelector('.font-medium')?.textContent?.trim() || face
+    const status = li.getAttribute('data-member-status') || 'idle'
+    const statusText = li.querySelector('.tabular-nums')?.textContent?.trim() || status
+    const name = face || label
+    return { name, label, status, statusText, look: getLook(name) }
+  })
+  const trailing = topRow?.querySelector('.ml-auto')
+  const actionBtns = trailing ? [...trailing.querySelectorAll('button:not(.bb-gh-btn)')] : []
+  const stopBtn = actionBtns.find(b => b.querySelector('.codicon-debug-stop')) || null
+  const deleteBtn = actionBtns.find(b => b.querySelector('.codicon-trash') || /delete|disband|supprimer/i.test(b.getAttribute('aria-label') || '')) || null
+  const editBtn = actionBtns.find(b => b !== stopBtn && b !== deleteBtn) || topRow?.querySelector('button[aria-expanded]') || null
+  const backBtn = topRow?.querySelector('button:has(.codicon-arrow-left)') || null
+  const workingCount = members.filter(m => m.status === 'working' || m.status === 'stalled').length
+  const failedCount = members.filter(m => m.status === 'failed' || m.status === 'unavailable').length
+  return {
+    name: rawName,
+    title: pref.title || rawName,
+    pref,
+    members,
+    workingCount,
+    failedCount,
+    hasEdit: Boolean(editBtn),
+    hasDelete: Boolean(deleteBtn),
+    hasStop: Boolean(stopBtn),
+    hasBack: Boolean(backBtn),
+    workspace,
+    triggerEdit: () => editBtn?.click(),
+    triggerDelete: () => deleteBtn?.click(),
+    triggerStop: () => stopBtn?.click(),
+    triggerBack: () => backBtn?.click(),
+    mention: m => insertMentionIntoRoomComposer(m)
   }
+}
 
-  // Click any member status pill to insert @mention into the group composer
-  for (const chip of header.querySelectorAll('[data-member-status]')) {
-    if (chip.__bbMentionBound) continue
-    chip.__bbMentionBound = 1
-    chip.addEventListener('click', () => {
-      const m = chip.querySelector('svg[data-bot-face]')?.getAttribute('data-bot-face') || chip.querySelector('.font-medium')?.textContent?.trim()
-      if (m) insertMentionIntoRoomComposer(m)
+let lastGroupPillKey = ''
+function renderGroupWorkspace() {
+  const info = getActiveGroupInfo()
+  let pill = document.getElementById('bb-group-pill')
+  if (!info) {
+    if (pill) {
+      for (const av of roomHeaderAvs.avs || []) { try { av.destroy() } catch {} }
+      roomHeaderAvs = { sig: '', avs: [] }
+      pill.remove()
+      lastGroupPillKey = ''
+      window.dispatchEvent(new CustomEvent('bb:group-changed'))
+    }
+    return
+  }
+  const { workspace, name, title, pref, members, workingCount, failedCount } = info
+  const header = workspace.querySelector(':scope > header')
+  if (header) {
+    __set(header, 'data-bb-group-header', '')
+    __set(header, 'data-bb-group-name', name)
+  }
+  __set(workspace, 'data-bb-group-workspace', '')
+
+  const memberNames = members.map(m => m.name)
+  const statusKind = workingCount > 0 ? 'working' : (failedCount > 0 ? 'failed' : 'idle')
+  const badgeText = workingCount > 0 ? `${workingCount} working` : String(members.length)
+  const nextKey = `${name}|${title}|${pref.iconKind || ''}|${pref.color || ''}|${pref.image || ''}|${statusKind}|${badgeText}|${memberNames.join(',')}`
+  if (pill && pill.parentElement === workspace && nextKey === lastGroupPillKey) return
+
+  if (!pill || pill.parentElement !== workspace) {
+    pill?.remove()
+    for (const av of roomHeaderAvs.avs || []) { try { av.destroy() } catch {} }
+    roomHeaderAvs = { sig: '', avs: [] }
+    pill = document.createElement('div')
+    pill.id = 'bb-group-pill'
+    pill.setAttribute('role', 'button')
+    pill.tabIndex = 0
+    pill.title = 'Group panel (right-click to customize)'
+    let pd = 0
+    pill.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return
+      e.preventDefault(); e.stopPropagation(); pd = Date.now()
+      window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel'))
     })
+    pill.addEventListener('click', e => {
+      e.stopPropagation()
+      if (Date.now() - pd > 600) window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel'))
+    })
+    pill.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel')) }
+    })
+    pill.addEventListener('contextmenu', e => {
+      e.preventDefault(); e.stopPropagation()
+      const cur = pill.getAttribute('data-bb-group') || ''
+      if (cur) openGroupCustomizer(cur, pill)
+    })
+    const ic = document.createElement('span'); ic.className = 'bb-gp-ic'
+    const tx = document.createElement('span'); tx.className = 'bb-gp-tx'
+    const meta = document.createElement('span'); meta.className = 'bb-gp-meta'
+    pill.append(ic, tx, meta)
+    workspace.appendChild(pill)
   }
+
+  pill.setAttribute('data-bb-group', name)
+  pill.setAttribute('data-bb-status', statusKind)
+  const tx = pill.querySelector('.bb-gp-tx')
+  if (tx && tx.textContent !== title) tx.textContent = title
+  const meta = pill.querySelector('.bb-gp-meta')
+  if (meta && meta.textContent !== badgeText) meta.textContent = badgeText
+  paintGroupAvatar(pill.querySelector('.bb-gp-ic'), roomHeaderAvs, { name, members: memberNames, size: 22, pref })
+  lastGroupPillKey = nextKey
+  window.dispatchEvent(new CustomEvent('bb:group-changed', { detail: { name } }))
 }
 
 // ---- Bots pane: primary bot + pinned group tiles on top, team listed below ----
@@ -1261,7 +1318,11 @@ export default {
     pctx = ctx
     loadStoredLooks()
     loadGroupPrefs()
-    const api = { bindGaze, colors: PICK_COLORS, getLook, mount, paper: PAPER, resolveMode: resolveBotMode, setLook, shapes: PICK_SHAPES }
+    const api = {
+      bindGaze, colors: PICK_COLORS, getActiveGroup: getActiveGroupInfo, getGroupPref, getLook,
+      mount, paintGroupAvatar, paper: PAPER, resizeGroupImage, resolveMode: resolveBotMode,
+      setGroupPref, setLook, shapes: PICK_SHAPES
+    }
     window.__bloubBots = api
     window.addEventListener('contextmenu', rosterContextMenu, true)
     window.addEventListener('pointerdown', rosterPress, true)
@@ -1308,9 +1369,12 @@ export default {
       pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''
       heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null
       document.getElementById('bb-pinned-bar')?.remove()
+      document.getElementById('bb-group-pill')?.remove()
       document.getElementById('bb-pill')?.remove(); document.getElementById('bb-mascot')?.remove(); document.getElementById('bb-hero')?.remove()
-      document.querySelectorAll('.bb-group-slot, .bb-group-pin, .bb-gh-av, .bb-gh-btn').forEach(n => n.remove())
+      document.querySelectorAll('.bb-group-slot, .bb-group-pin').forEach(n => n.remove())
       document.querySelectorAll('[data-bb-group-pinned-src]').forEach(n => n.removeAttribute('data-bb-group-pinned-src'))
+      document.querySelectorAll('[data-bb-group-header]').forEach(n => n.removeAttribute('data-bb-group-header'))
+      document.querySelectorAll('[data-bb-group-workspace]').forEach(n => n.removeAttribute('data-bb-group-workspace'))
       window.removeEventListener('contextmenu', rosterContextMenu, true)
       window.removeEventListener('pointerdown', rosterPress, true)
       window.removeEventListener('keydown', onGlobalSwitcherKey, true)

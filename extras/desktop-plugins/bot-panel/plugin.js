@@ -960,6 +960,297 @@ function CapabilitySections({ profile, desc, refetch, focusSection }) {
   })
 }
 
+const IconPin = () => jsx(Svg, { size: 15, d: 'M9.8 2.6 13.4 6.2 11.7 7.9 10.6 7.4 7.9 10.1 8.4 11.6 7.1 12.9 4.8 10.6 2.5 13.5 5.4 11.2 3.1 8.9 4.4 7.6 5.9 8.1 8.6 5.4 8.1 4.3Z', viewBox: '0 0 16 16', strokeWidth: 1.5 })
+const IconTrash = () => jsx(Svg, { size: 15, d: 'M4 6h16M9 6V4h6v2M6 6l1 13a1.5 1.5 0 0 0 1.5 1.4h7A1.5 1.5 0 0 0 17 19l1-13' })
+const IconUsers = () => jsxs(Svg, { size: 15, children: [
+  jsx('circle', { cx: 9, cy: 8.5, r: 3 }),
+  jsx('path', { d: 'M3.5 19a5.5 5.5 0 0 1 11 0' }),
+  jsx('circle', { cx: 16.5, cy: 9.5, r: 2.2 }),
+  jsx('path', { d: 'M15.5 19a4 4 0 0 1 5-3.2' })
+] })
+
+function GroupAvatarView({ name, members, pref, size = 76 }) {
+  const hostRef = useRef(null)
+  const holderRef = useRef({ sig: '', avs: [] })
+  const memberKey = members.join(',')
+
+  useEffect(() => {
+    const el = hostRef.current
+    const bb = window.__bloubBots
+    if (!el || !bb?.paintGroupAvatar) return undefined
+    bb.paintGroupAvatar(el, holderRef.current, { name, members, size, pref })
+    return undefined
+  }, [name, memberKey, size, pref?.iconKind, pref?.color, pref?.image, pref?.title])
+
+  useEffect(() => () => {
+    for (const av of holderRef.current.avs || []) { try { av.destroy() } catch {} }
+    holderRef.current = { sig: '', avs: [] }
+  }, [])
+
+  return jsx('span', { className: 'bp-face-mount', ref: hostRef, style: { width: `${size}px`, height: `${size}px` } })
+}
+
+function GroupPanel({ info, onRefresh }) {
+  const bb = window.__bloubBots
+  const colors = bb?.colors || DEFAULT_COLORS
+  const fileRef = useRef(null)
+  const [editingLook, setEditingLook] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const { name, title, pref, members, workingCount } = info
+  const memberNames = members.map(m => m.name)
+  const curKind = pref.iconKind || (pref.image ? 'photo' : 'cluster')
+  const curColor = pref.color || '#3b93f0'
+
+  useEffect(() => {
+    setEditingLook(false)
+    setEditingName(false)
+  }, [name])
+
+  const update = patch => {
+    bb?.setGroupPref?.(name, patch)
+    onRefresh()
+  }
+
+  const commitName = () => {
+    const next = draftName.trim()
+    setEditingName(false)
+    if (next !== (pref.title || '')) update({ title: next })
+  }
+
+  const pickFile = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const url = await (bb?.resizeGroupImage ? bb.resizeGroupImage(file, 256) : resizeImageFile(file, 256))
+      update({ image: url, iconKind: 'photo' })
+      say('Group photo updated')
+    } catch (err) {
+      say(errMsg(err), 'error')
+    }
+  }
+
+  const subParts = [
+    `${members.length} ${members.length === 1 ? 'bot' : 'bots'}`,
+    workingCount > 0 ? `${workingCount} working` : ''
+  ].filter(Boolean)
+
+  return jsxs('div', {
+    className: 'bp-root',
+    children: [
+      jsxs('div', {
+        className: 'bp-head',
+        children: [
+          jsx('button', {
+            type: 'button',
+            className: pref.pinned ? 'bp-round on' : 'bp-round',
+            'aria-label': pref.pinned ? 'Unpin group' : 'Pin group to top',
+            title: pref.pinned ? 'Unpin from sidebar top' : 'Pin to sidebar top',
+            onClick: () => update({ pinned: !pref.pinned }),
+            children: jsx(IconPin, {})
+          }),
+          jsx('button', {
+            type: 'button',
+            className: 'bp-round',
+            'aria-label': 'Close group panel',
+            title: 'Close',
+            onClick: () => window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel')),
+            children: jsx(IconX, {})
+          })
+        ]
+      }),
+      jsxs('div', {
+        className: 'bp-profile',
+        children: [
+          jsxs('button', {
+            type: 'button',
+            className: editingLook ? 'bp-avatar-btn on' : 'bp-avatar-btn',
+            title: 'Customize group avatar',
+            'aria-label': 'Customize group avatar',
+            'aria-expanded': editingLook,
+            onClick: () => setEditingLook(v => !v),
+            children: [
+              jsx(GroupAvatarView, { members: memberNames, name, pref, size: 76 }),
+              jsx('span', { className: 'bp-avatar-edit', 'aria-hidden': true, children: jsx(IconPencil, {}) })
+            ]
+          }),
+          editingName
+            ? jsx('input', {
+                className: 'bp-name-input',
+                autoFocus: true,
+                value: draftName,
+                placeholder: name,
+                onChange: e => setDraftName(e.target.value),
+                onBlur: commitName,
+                onKeyDown: e => {
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+                  if (e.key === 'Escape') { e.preventDefault(); setEditingName(false) }
+                },
+                'aria-label': 'Group name'
+              })
+            : jsx('button', {
+                type: 'button',
+                className: 'bp-name-btn',
+                title: 'Click to rename',
+                onClick: () => { setDraftName(title); setEditingName(true) },
+                children: jsx('h2', { className: 'bp-name', children: title })
+              }),
+          jsx('div', { className: 'bp-sub', children: subParts.join(' · ') }),
+          editingLook ? jsxs('div', {
+            className: 'bp-customizer',
+            children: [
+              jsxs('div', {
+                className: 'bp-cust-head',
+                children: [
+                  jsx('span', { children: 'Customize group' }),
+                  jsx('button', { type: 'button', className: 'bp-link', onClick: () => setEditingLook(false), children: 'Done' })
+                ]
+              }),
+              jsx('div', {
+                className: 'bp-seg bp-seg-full',
+                children: [['cluster', 'Bloubs'], ['badge', 'Badge'], ['photo', 'Photo']].map(([k, lbl]) => jsx('button', {
+                  type: 'button',
+                  className: curKind === k ? 'on' : '',
+                  onClick: () => {
+                    if (k === 'photo' && !pref.image) { fileRef.current?.click(); return }
+                    update({ iconKind: k })
+                  },
+                  children: lbl
+                }, k))
+              }),
+              jsx('div', {
+                className: 'bp-colors',
+                children: colors.map(c => jsx('button', {
+                  type: 'button',
+                  className: curColor.toLowerCase() === c.toLowerCase() ? 'bp-color on' : 'bp-color',
+                  style: { background: c },
+                  title: c,
+                  onClick: () => update({ color: c, iconKind: curKind === 'photo' ? 'badge' : curKind })
+                }, c))
+              }),
+              jsxs('div', {
+                className: 'bp-cust-foot',
+                children: [
+                  jsx('input', { ref: fileRef, type: 'file', accept: 'image/*', hidden: true, onChange: pickFile }),
+                  jsxs('button', {
+                    type: 'button', className: 'bp-pill-btn',
+                    onClick: () => fileRef.current?.click(),
+                    children: [jsx(IconPhoto, {}), jsx('span', { children: pref.image ? 'Change photo' : 'Upload photo' })]
+                  }),
+                  pref.image ? jsx('button', {
+                    type: 'button', className: 'bp-link',
+                    onClick: () => update({ image: null, iconKind: 'cluster' }),
+                    children: 'Use Bloubs'
+                  }) : null
+                ]
+              })
+            ]
+          }) : null
+        ]
+      }),
+      jsxs('div', {
+        className: 'bp-body',
+        children: [
+          jsx(GroupHead, {
+            title: `Members · ${members.length}`,
+            right: info.hasEdit ? jsx('button', { type: 'button', className: 'bp-link', onClick: () => info.triggerEdit(), children: 'Manage' }) : null
+          }),
+          jsx(CardList, {
+            children: !members.length
+              ? jsx(Muted, { children: 'No members in this group.' })
+              : members.map(m => {
+                  const tone = m.status === 'working' ? 'ok' : (m.status === 'failed' || m.status === 'unavailable' ? 'err' : '')
+                  return jsxs('button', {
+                    type: 'button',
+                    className: 'bp-item',
+                    title: `Click to @mention ${m.label} · ${m.statusText}`,
+                    onClick: () => info.mention(m.name),
+                    children: [
+                      jsx('span', {
+                        className: 'bp-ic',
+                        children: jsx(RealBotAvatar, {
+                          color: m.look?.color, image: m.look?.image,
+                          mode: m.status === 'working' ? 'work' : 'still',
+                          shape: m.look?.shape, size: 22
+                        })
+                      }),
+                      jsxs('span', {
+                        className: 'bp-tx',
+                        children: [
+                          jsx('span', { className: 'bp-t1', children: m.look?.title || m.label }),
+                          jsx('span', { className: tone ? `bp-t2 bp-tone-${tone}` : 'bp-t2', children: m.statusText })
+                        ]
+                      }),
+                      jsx('span', { className: 'bp-at', children: '@' })
+                    ]
+                  }, m.name)
+                })
+          }),
+          jsx(GroupHead, { title: 'Settings' }),
+          jsxs(CardList, {
+            children: [
+              jsx(Row, {
+                label: 'Pin to top', hint: 'Show beside lead bot in sidebar',
+                children: jsx(PillToggle, { checked: Boolean(pref.pinned), label: 'Pin group to top', onChange: v => update({ pinned: v }) })
+              }),
+              info.hasStop ? jsxs('button', {
+                type: 'button', className: 'bp-item',
+                onClick: () => info.triggerStop(),
+                children: [
+                  jsx('span', { className: 'bp-ic bp-ic-dim', children: jsx(IconSpin, {}) }),
+                  jsx('span', { className: 'bp-tx', children: jsx('span', { className: 'bp-t1', children: 'Stop current round' }) }),
+                  jsx(IconChev, {})
+                ]
+              }) : null,
+              info.hasEdit ? jsxs('button', {
+                type: 'button', className: 'bp-item',
+                onClick: () => info.triggerEdit(),
+                children: [
+                  jsx('span', { className: 'bp-ic bp-ic-dim', children: jsx(IconUsers, {}) }),
+                  jsx('span', { className: 'bp-tx', children: jsx('span', { className: 'bp-t1', children: 'Edit group & members' }) }),
+                  jsx(IconChev, {})
+                ]
+              }) : null,
+              info.hasDelete ? jsxs('button', {
+                type: 'button', className: 'bp-item bp-item-danger',
+                onClick: () => info.triggerDelete(),
+                children: [
+                  jsx('span', { className: 'bp-ic bp-ic-dim', children: jsx(IconTrash, {}) }),
+                  jsx('span', { className: 'bp-tx', children: jsx('span', { className: 'bp-t1', children: 'Delete group' }) }),
+                  jsx(IconChev, {})
+                ]
+              }) : null
+            ]
+          })
+        ]
+      })
+    ]
+  })
+}
+
+function InspectorPane() {
+  const [, bump] = useState(0)
+  const focusedSession = useValue(host.state.focusedStoredSessionId)
+  const focusedProfile = useValue(host.state.focusedSessionProfile)
+
+  useEffect(() => {
+    const refresh = () => bump(n => n + 1)
+    window.addEventListener('bb:group-changed', refresh)
+    window.addEventListener('bb:look-changed', refresh)
+    return () => {
+      window.removeEventListener('bb:group-changed', refresh)
+      window.removeEventListener('bb:look-changed', refresh)
+    }
+  }, [])
+
+  const groupInfo = window.__bloubBots?.getActiveGroup?.() || null
+  if (groupInfo) {
+    return jsx(GroupPanel, { info: groupInfo, onRefresh: () => bump(n => n + 1) })
+  }
+  return jsx(BotPanel, { key: `${focusedProfile || ''}:${focusedSession || ''}` })
+}
+
 // ---------- pane ----------
 function BotPanel() {
   const qc = useQueryClient()
@@ -1185,6 +1476,13 @@ const CSS = `
 .bp-name{margin:0;font-size:17px;font-weight:500;letter-spacing:-.01em;color:var(--mg-text,#f2f2f2)}
 .bp-name-input{width:170px;height:28px;padding:0 8px;border-radius:8px;border:1px solid var(--mg-hairline-strong,rgba(255,255,255,.16));background:var(--mg-raised,#1c1c1e);color:var(--mg-text,#f2f2f2);font-size:15px;font-weight:500;text-align:center;outline:none}
 .bp-active-pill{flex:none;font-size:11px;font-weight:500;color:var(--mg-text-2,#b0b0b0);background:var(--mg-raised-2,#28282a);padding:2px 7px;border-radius:999px}
+.bp-seg-full{display:grid;grid-template-columns:repeat(3,1fr);width:100%;background:var(--mg-surface,#141416);border:1px solid var(--mg-hairline,rgba(255,255,255,.07));border-radius:9px;margin-top:0}
+.bp-seg-full button{height:26px;border-radius:7px;font-size:12px}
+.bp-at{flex:none;font-size:12px;color:var(--mg-text-4,#6f6f6f);opacity:0;transition:opacity 120ms ease}
+.bp-item:hover .bp-at{opacity:1}
+.bp-tone-ok{color:#3fb26b!important}
+.bp-tone-err{color:#e5534b!important}
+.bp-item-danger .bp-t1,.bp-item-danger .bp-ic{color:#e5534b}
 .bp-sub{font-size:12.5px;color:var(--mg-text-3,#8e8e8e);margin-top:-3px}
 .bp-seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;margin-top:4px}
 .bp-seg button{height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13px;color:var(--mg-text-3,#8e8e8e);cursor:pointer;transition:background-color 140ms ease,color 140ms ease}
@@ -1256,7 +1554,7 @@ export default {
             area: 'panes',
             title: 'Bot',
             data: { placement: 'right', width: '300px' },
-            render: () => jsx(BotPanel, {})
+            render: () => jsx(InspectorPane, {})
           })
         }
       } else if (unregister) {
