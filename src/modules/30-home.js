@@ -889,7 +889,7 @@ function HomeProfileIcon({ item }) {
     }
 
     el.replaceChildren()
-    const av = bb.mount(el, { color, mode: 'idle', paper: bb.paper || '#141416', shape, size: 16 })
+    const av = bb.mount(el, { color, mode: 'still', paper: bb.paper || '#141416', shape, size: 16 })
 
     avRef.current = av
 

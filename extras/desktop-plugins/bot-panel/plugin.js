@@ -201,7 +201,7 @@ function resizeImageFile(file, size = 256) {
 }
 
 // Mounts the real Bloub engine avatar (shared by bloub-bots), or renders the custom photo.
-function RealBotAvatar({ shape, color, image, size = 76, mode = 'idle' }) {
+function RealBotAvatar({ shape, color, image, size = 76, mode = 'idle', gaze = false }) {
   const hostRef = useRef(null)
   const avRef = useRef(null)
 
@@ -223,11 +223,14 @@ function RealBotAvatar({ shape, color, image, size = 76, mode = 'idle' }) {
       mode
     })
     avRef.current = av
+    const gazeTarget = gaze ? (el.closest('.bp-avatar-btn') || el) : null
+    const offGaze = gazeTarget && bb.bindGaze ? bb.bindGaze(gazeTarget, () => avRef.current) : null
     return () => {
+      offGaze?.()
       av.destroy()
       if (avRef.current === av) avRef.current = null
     }
-  }, [Boolean(image), size])
+  }, [Boolean(image), size, gaze])
 
   useEffect(() => {
     if (image || !avRef.current) return
@@ -346,7 +349,7 @@ function AvatarCustomizer({ profile, prow, look, onClose, onSaved }) {
           title: sh,
           disabled: saving,
           onClick: () => { setImage(null); setShape(sh); void persist({ image: null, shape: sh }) },
-          children: jsx(RealBotAvatar, { shape: sh, color, image: null, size: 28, mode: 'idle' })
+          children: jsx(RealBotAvatar, { shape: sh, color, image: null, size: 28, mode: 'still' })
         }, sh))
       }),
       jsxs('div', {
@@ -1068,7 +1071,11 @@ function BotPanel() {
             'aria-expanded': editingLook,
             onClick: () => setEditingLook(v => !v),
             children: [
-              jsx(RealBotAvatar, { color, image, mode: busy ? 'work' : 'idle', shape, size: 76 }),
+              jsx(RealBotAvatar, {
+                color, gaze: true, image,
+                mode: window.__bloubBots?.resolveMode?.(busy ? 'work' : '', `panel::${profile}`) || (busy ? 'work' : 'idle'),
+                shape, size: 76
+              }),
               jsx('span', { className: 'bp-avatar-edit', 'aria-hidden': true, children: jsx(IconPencil, {}) })
             ]
           }),
