@@ -4,12 +4,10 @@
 // providers that share the same underlying OAuth account (e.g. `anthropic` and
 // `claude-subscription-directsdk-experimental`), and renders each window with
 // its remaining percentage, colour-coded progress ring, and reset countdown.
-// Other authenticated providers without a quota API are listed quietly below.
 
 const USAGE_POLL_MS = 60_000
 const USAGE_COLD_RETRY_MS = 4_000
 const USAGE_FOCUS_MIN_MS = 25_000
-const USAGE_ACTIVITY_DAYS = 7
 const USAGE_COLLAPSED_KEY = 'monograph.usage.collapsed'
 const USAGE_RING_R = 7.5
 const USAGE_RING_C = 2 * Math.PI * USAGE_RING_R
@@ -158,9 +156,6 @@ function usageFingerprint(name, windows) {
 function usageExtract(providers, nowMs = Date.now()) {
   const metered = []
   const seenFingerprints = new Set()
-  const meteredNames = new Set()
-  const unmetered = []
-  const seenUnmetered = new Set()
 
   const addMetered = (name, windows) => {
     const sorted = [...windows].sort((a, b) => usageWindowOrder(a.label) - usageWindowOrder(b.label))
@@ -171,7 +166,6 @@ function usageExtract(providers, nowMs = Date.now()) {
     }
 
     seenFingerprints.add(fp)
-    meteredNames.add(name.toLowerCase())
     metered.push({ name, windows: sorted })
   }
 
@@ -275,250 +269,11 @@ function usageExtract(providers, nowMs = Date.now()) {
 
       if (resetMs === null || resetMs > nowMs) {
         addMetered(baseName, [{ label: 'Rate limit', remaining: 0, resetMs, used: 100 }])
-        added = true
-      }
-    }
-
-    // 5. Authenticated providers without a quota endpoint in Hermes
-    if (!added && provider.authenticated === true) {
-      const key = baseName.toLowerCase()
-
-      if (!seenUnmetered.has(key)) {
-        seenUnmetered.add(key)
-        unmetered.push(baseName)
       }
     }
   }
 
-  return {
-    metered,
-    unmetered: unmetered.filter(name => !meteredNames.has(name.toLowerCase()))
-  }
-}
-
-function usageSessionProvider(session) {
-  const billing = String(session?.billing_provider || session?.provider || '').trim()
-
-  if (billing) {
-    return usageProviderLabel({ slug: billing, name: billing })
-  }
-
-  const model = String(session?.model || '').toLowerCase()
-
-  if (!model) {
-    return ''
-  }
-
-  if (model.includes('claude')) return 'Claude'
-  if (model.includes('grok')) return 'Grok'
-  if (model.includes('mistral') || model.includes('codestral') || model.includes('devstral')) return 'Mistral'
-  if (model.includes('gemini')) return 'Gemini'
-  if (model.includes('deepseek')) return 'DeepSeek'
-  if (model.includes('nous') || model.includes('hermes')) return 'Nous'
-  if (/\b(?:gpt|o1|o3|o4|codex)\b/.test(model)) return 'OpenAI'
-
-  return ''
-}
-
-function usageAggregateSessions(sessions, nowMs = Date.now(), days = USAGE_ACTIVITY_DAYS) {
-  const cutoff = nowMs - days * 86_400_000
-  const seenIds = new Set()
-  const byProvider = new Map()
-
-  for (const session of Array.isArray(sessions) ? sessions : []) {
-    if (!session || typeof session !== 'object') {
-      continue
-    }
-
-    const id = String(session.id || session.session_id || '').trim()
-
-    if (id) {
-      if (seenIds.has(id)) {
-        continue
-      }
-
-      seenIds.add(id)
-    }
-
-    const ts = usageParseMs(session.last_active ?? session.updated_at ?? session.started_at ?? session.created_at)
-
-    if (ts !== null && ts < cutoff) {
-      continue
-    }
-
-    const label = usageSessionProvider(session)
-
-    if (!label) {
-      continue
-    }
-
-    const key = label.toLowerCase()
-    const inputTokens = Math.max(0, Number(session.input_tokens) || 0)
-    const outputTokens = Math.max(0, Number(session.output_tokens) || 0)
-    const cacheTokens =
-      Math.max(0, Number(session.cache_read_tokens) || 0) + Math.max(0, Number(session.cache_write_tokens) || 0)
-    const tokens = inputTokens + outputTokens + cacheTokens
-    const calls = Math.max(0, Number(session.api_call_count) || Number(session.message_count) || 0)
-    const rawCost =
-      session.actual_cost_usd != null && Number.isFinite(Number(session.actual_cost_usd))
-        ? Number(session.actual_cost_usd)
-        : Number(session.estimated_cost_usd) || 0
-    const costUsd = Math.max(0, rawCost)
-
-    if (tokens <= 0 && calls <= 0 && costUsd <= 0) {
-      continue
-    }
-
-    const acc = byProvider.get(key) || {
-      calls: 0,
-      cacheTokens: 0,
-      costUsd: 0,
-      inputTokens: 0,
-      name: label,
-      outputTokens: 0,
-      sessions: 0,
-      tokens: 0
-    }
-
-    acc.sessions += 1
-    acc.calls += calls
-    acc.inputTokens += inputTokens
-    acc.outputTokens += outputTokens
-    acc.cacheTokens += cacheTokens
-    acc.tokens += tokens
-    acc.costUsd += costUsd
-    byProvider.set(key, acc)
-  }
-
-  return byProvider
-}
-
-function usageFormatCompactTokens(count) {
-  const n = Math.max(0, Number(count) || 0)
-
-  if (n >= 1e9) {
-    return `${(n / 1e9).toFixed(1).replace(/\.0$/, '')}B`
-  }
-
-  if (n >= 1e6) {
-    return `${(n / 1e6).toFixed(n >= 10e6 ? 0 : 1).replace(/\.0$/, '')}M`
-  }
-
-  if (n >= 1e3) {
-    return `${(n / 1e3).toFixed(n >= 100e3 ? 0 : 1).replace(/\.0$/, '')}k`
-  }
-
-  return String(Math.round(n))
-}
-
-function usageFormatCost(usd) {
-  const n = Math.max(0, Number(usd) || 0)
-
-  if (n < 0.01) {
-    return ''
-  }
-
-  return `$${n >= 10 ? n.toFixed(1) : n.toFixed(2)}`
-}
-
-function usageFormatActivityValue(stat) {
-  if (!stat || (stat.tokens <= 0 && stat.calls <= 0 && stat.costUsd < 0.01)) {
-    return 'Idle'
-  }
-
-  const cost = usageFormatCost(stat.costUsd)
-
-  if (cost && stat.tokens > 0) {
-    return `${cost} · ${usageFormatCompactTokens(stat.tokens)}`
-  }
-
-  if (cost) {
-    return cost
-  }
-
-  if (stat.tokens > 0) {
-    return `${usageFormatCompactTokens(stat.tokens)} tok`
-  }
-
-  return `${stat.calls} ${stat.calls === 1 ? 'call' : 'calls'}`
-}
-
-function usageFormatActivityTooltip(name, stat) {
-  if (!stat || (stat.tokens <= 0 && stat.calls <= 0 && stat.costUsd < 0.01)) {
-    return `${name}: connected without a quota API (no activity in the last ${USAGE_ACTIVITY_DAYS}d)`
-  }
-
-  const parts = []
-  const cost = usageFormatCost(stat.costUsd)
-
-  if (cost) {
-    parts.push(cost)
-  }
-
-  if (stat.calls > 0) {
-    parts.push(`${stat.calls} ${stat.calls === 1 ? 'call' : 'calls'}`)
-  }
-
-  if (stat.tokens > 0) {
-    const breakdown = [`${usageFormatCompactTokens(stat.inputTokens)} in`, `${usageFormatCompactTokens(stat.outputTokens)} out`]
-
-    if (stat.cacheTokens > 0) {
-      breakdown.push(`${usageFormatCompactTokens(stat.cacheTokens)} cache`)
-    }
-
-    parts.push(`${usageFormatCompactTokens(stat.tokens)} tok (${breakdown.join(' / ')})`)
-  }
-
-  if (stat.sessions > 0) {
-    parts.push(`${stat.sessions} ${stat.sessions === 1 ? 'chat' : 'chats'}`)
-  }
-
-  return `${name} (${USAGE_ACTIVITY_DAYS}d): ${parts.join(' · ')}`
-}
-
-function usageBuildActivity(extracted, statsByProvider) {
-  const meteredKeys = new Set(extracted.metered.map(g => g.name.split(' · ')[0].trim().toLowerCase()))
-  const rows = []
-  const seen = new Set()
-
-  for (const name of extracted.unmetered) {
-    const key = name.toLowerCase()
-
-    if (seen.has(key) || meteredKeys.has(key)) {
-      continue
-    }
-
-    seen.add(key)
-    rows.push({ name, stat: statsByProvider.get(key) || null })
-  }
-
-  for (const [key, stat] of statsByProvider.entries()) {
-    if (seen.has(key) || meteredKeys.has(key)) {
-      continue
-    }
-
-    seen.add(key)
-    rows.push({ name: stat.name, stat })
-  }
-
-  rows.sort((a, b) => {
-    const aActive = a.stat ? 1 : 0
-    const bActive = b.stat ? 1 : 0
-
-    if (aActive !== bActive) {
-      return bActive - aActive
-    }
-
-    if (a.stat && b.stat) {
-      if (b.stat.costUsd !== a.stat.costUsd) return b.stat.costUsd - a.stat.costUsd
-      if (b.stat.tokens !== a.stat.tokens) return b.stat.tokens - a.stat.tokens
-      if (b.stat.calls !== a.stat.calls) return b.stat.calls - a.stat.calls
-    }
-
-    return a.name.localeCompare(b.name)
-  })
-
-  return rows
+  return metered
 }
 
 function usageRingSvg(remaining, tone) {
@@ -575,7 +330,7 @@ MODULES.push({
   start() {
     let disposed = false
     let collapsed = usageReadCollapsed()
-    let data = { activity: [], metered: [], stats: new Map(), unmetered: [] }
+    let groups = []
     let inflight = null
     let lastFetched = 0
     let coldRetried = false
@@ -584,10 +339,6 @@ MODULES.push({
     let pollTimer = 0
     let mountTimer = 0
     let mountedZone = null
-
-    const hasVisibleUsage = () =>
-      data.metered.length > 0 ||
-      data.activity.some(row => row.stat && (row.stat.tokens > 0 || row.stat.calls > 0 || row.stat.costUsd >= 0.01))
 
     const clearZoneSpace = () => {
       if (mountedZone) {
@@ -625,7 +376,7 @@ MODULES.push({
 
       const existing = document.getElementById('mg-usage-limits')
 
-      if (!hasVisibleUsage()) {
+      if (!groups.length) {
         existing?.remove()
         clearZoneSpace()
 
@@ -686,7 +437,7 @@ MODULES.push({
       head.appendChild(title)
 
       if (collapsed) {
-        const allWins = data.metered.flatMap(g => g.windows)
+        const allWins = groups.flatMap(g => g.windows)
         const tightest = [...allWins].sort((a, b) => a.remaining - b.remaining)[0]
 
         if (tightest) {
@@ -697,16 +448,6 @@ MODULES.push({
           sum.dataset.tone = tone
           sum.append(document.createTextNode(`${tightest.remaining}% left`), usageRingSvg(tightest.remaining, tone))
           head.appendChild(sum)
-        } else {
-          const topAct = data.activity.find(row => row.stat)
-
-          if (topAct) {
-            const sum = document.createElement('span')
-
-            sum.className = 'mg-usage-summary'
-            sum.textContent = `${topAct.name} · ${usageFormatActivityValue(topAct.stat)}`
-            head.appendChild(sum)
-          }
         }
       } else {
         const refreshBtn = document.createElement('span')
@@ -728,19 +469,15 @@ MODULES.push({
 
         body.className = 'mg-usage-body'
 
-        for (const group of data.metered) {
+        for (const group of groups) {
           const sec = document.createElement('div')
 
           sec.className = 'mg-usage-group'
 
           const gTitle = document.createElement('div')
-          const groupStat = data.stats.get(group.name.split(' · ')[0].trim().toLowerCase())
 
           gTitle.className = 'mg-usage-provider'
           gTitle.textContent = group.name
-          if (groupStat) {
-            gTitle.title = usageFormatActivityTooltip(group.name, groupStat)
-          }
           sec.appendChild(gTitle)
 
           for (const w of group.windows) {
@@ -787,45 +524,6 @@ MODULES.push({
           body.appendChild(sec)
         }
 
-        if (data.activity.length) {
-          const actSec = document.createElement('div')
-
-          actSec.className = 'mg-usage-activity'
-          if (data.metered.length) {
-            actSec.setAttribute('data-mg-divided', '')
-          }
-
-          const actHead = document.createElement('div')
-
-          actHead.className = 'mg-usage-act-head'
-          actHead.textContent = `Other accounts · ${USAGE_ACTIVITY_DAYS}d`
-          actSec.appendChild(actHead)
-
-          for (const item of data.activity) {
-            const row = document.createElement('div')
-            const idle = !item.stat
-
-            row.className = 'mg-usage-act-row'
-            row.toggleAttribute('data-mg-idle', idle)
-            row.title = usageFormatActivityTooltip(item.name, item.stat)
-
-            const nameEl = document.createElement('span')
-
-            nameEl.className = 'mg-usage-act-name'
-            nameEl.textContent = item.name
-
-            const valEl = document.createElement('span')
-
-            valEl.className = 'mg-usage-act-val'
-            valEl.textContent = usageFormatActivityValue(item.stat)
-
-            row.append(nameEl, valEl)
-            actSec.appendChild(row)
-          }
-
-          body.appendChild(actSec)
-        }
-
         frag.appendChild(body)
       }
 
@@ -848,8 +546,6 @@ MODULES.push({
       }
 
       const activeProfile = String(sdk.host?.state?.focusedSessionProfile?.get?.() || sdk.host?.state?.profile?.get?.() || '').trim()
-      const knownProfiles = (SHARED.profiles?.snapshot?.()?.items || []).map(item => item?.name).filter(Boolean)
-      const sessionProfiles = [...new Set(['default', activeProfile, ...knownProfiles].filter(Boolean))].slice(0, 8)
 
       inflight = (async () => {
         const optionCalls = [
@@ -864,17 +560,7 @@ MODULES.push({
           )
         }
 
-        const sessionCalls =
-          typeof sdk.host?.listPersistedSessions === 'function'
-            ? sessionProfiles.map(profile =>
-                sdk.host.listPersistedSessions(null, { limit: 100, profile }).catch(() => [])
-              )
-            : []
-
-        const [optionResults, sessionResults] = await Promise.all([
-          Promise.all(optionCalls),
-          Promise.all(sessionCalls)
-        ])
+        const optionResults = await Promise.all(optionCalls)
 
         if (disposed) {
           return
@@ -888,27 +574,14 @@ MODULES.push({
           }
         }
 
-        const allSessions = []
-
-        for (const res of sessionResults) {
-          const list = Array.isArray(res) ? res : Array.isArray(res?.sessions) ? res.sessions : []
-
-          if (list.length) {
-            allSessions.push(...list)
-          }
-        }
-
         const nowMs = Date.now()
-        const extracted = usageExtract(merged, nowMs)
-        const stats = usageAggregateSessions(allSessions, nowMs, USAGE_ACTIVITY_DAYS)
-        const activity = usageBuildActivity(extracted, stats)
 
         lastFetched = nowMs
-        data = { ...extracted, activity, stats }
+        groups = usageExtract(merged, nowMs)
         render()
 
         // First read warms Hermes' background usage cache; re-read once shortly after.
-        if (!data.metered.length && !coldRetried) {
+        if (!groups.length && !coldRetried) {
           coldRetried = true
           coldTimer = window.setTimeout(() => void fetchUsage(true), USAGE_COLD_RETRY_MS)
         }
@@ -964,7 +637,7 @@ MODULES.push({
 
     // Keep attached across sidebar mode swaps (Sessions <-> Bots).
     mountTimer = window.setInterval(() => {
-      if (!document.hidden && hasVisibleUsage()) {
+      if (!document.hidden && groups.length) {
         render()
       }
     }, 2_000)

@@ -66,12 +66,12 @@ test('usageTone maps remaining percentage to ok/warn/crit', () => {
   assert.equal(mod.usageTone(2), 'crit')
 })
 
-test('usageExtract deduplicates shared Claude OAuth accounts and separates unmetered providers', () => {
+test('usageExtract deduplicates shared Claude OAuth accounts and ignores unmetered providers', () => {
   const now = Date.UTC(2026, 10, 30, 8, 0, 0)
   const reset5h = now + 2 * 3600_000
   const resetWeek = now + 3 * 86400_000
 
-  const extracted = mod.usageExtract(
+  const groups = mod.usageExtract(
     [
       {
         authenticated: true,
@@ -102,103 +102,28 @@ test('usageExtract deduplicates shared Claude OAuth accounts and separates unmet
         slug: 'xai-oauth'
       },
       {
-        authenticated: false,
-        slug: 'openrouter'
+        authenticated: true,
+        plan_usage: {
+          gauges: [{ label: '5h', left_fraction: 0.72, resets_at_ms: reset5h }]
+        },
+        slug: 'nous'
       }
     ],
     now
   )
 
-  assert.equal(extracted.metered.length, 1)
-  assert.equal(extracted.metered[0].name, 'Claude')
+  assert.equal(groups.length, 2)
+  assert.equal(groups[0].name, 'Claude')
   assert.deepEqual(
-    JSON.parse(JSON.stringify(extracted.metered[0].windows.map(w => [w.label, w.remaining]))),
+    JSON.parse(JSON.stringify(groups[0].windows.map(w => [w.label, w.remaining]))),
     [
       ['5h limit', 96],
       ['Weekly limit', 2]
     ]
   )
-  assert.deepEqual(JSON.parse(JSON.stringify(extracted.unmetered)), ['Mistral', 'Grok'])
-})
-
-test('usageAggregateSessions and usageBuildActivity summarize 7d tokens, calls, and cost', () => {
-  const now = Date.UTC(2026, 10, 30, 8, 0, 0)
-  const recentSec = Math.floor((now - 2 * 3600_000) / 1000)
-  const staleSec = Math.floor((now - 10 * 86400_000) / 1000)
-
-  const stats = mod.usageAggregateSessions(
-    [
-      {
-        api_call_count: 8,
-        billing_provider: 'mistral-vibe',
-        cache_read_tokens: 144_000,
-        id: 's1',
-        input_tokens: 21_500,
-        last_active: recentSec,
-        output_tokens: 2_500
-      },
-      {
-        // Duplicate session id must not double count.
-        api_call_count: 8,
-        billing_provider: 'mistral-vibe',
-        cache_read_tokens: 144_000,
-        id: 's1',
-        input_tokens: 21_500,
-        last_active: recentSec,
-        output_tokens: 2_500
-      },
-      {
-        api_call_count: 5,
-        billing_provider: 'xai-oauth',
-        estimated_cost_usd: 1.42,
-        id: 's2',
-        input_tokens: 10_000,
-        last_active: recentSec,
-        output_tokens: 2_000
-      },
-      {
-        // Older than 7 days: must be ignored.
-        api_call_count: 20,
-        billing_provider: 'nous',
-        id: 's3',
-        input_tokens: 500_000,
-        last_active: staleSec,
-        output_tokens: 50_000
-      },
-      {
-        api_call_count: 12,
-        billing_provider: 'claude-subscription-directsdk-experimental',
-        estimated_cost_usd: 2.71,
-        id: 's4',
-        input_tokens: 80_000,
-        last_active: recentSec,
-        output_tokens: 10_000
-      }
-    ],
-    now,
-    7
-  )
-
-  const mistral = stats.get('mistral')
-
-  assert.equal(mistral.sessions, 1)
-  assert.equal(mistral.calls, 8)
-  assert.equal(mistral.tokens, 168_000)
-  assert.equal(stats.has('nous'), false)
-
-  const extracted = {
-    metered: [{ name: 'Claude', windows: [] }],
-    unmetered: ['Nous', 'Mistral', 'Grok']
-  }
-  const activity = mod.usageBuildActivity(extracted, stats)
-
-  // Metered Claude is excluded; active unmetered providers come before idle ones (cost desc, then tokens desc).
+  assert.equal(groups[1].name, 'Nous')
   assert.deepEqual(
-    JSON.parse(JSON.stringify(activity.map(row => [row.name, mod.usageFormatActivityValue(row.stat)]))),
-    [
-      ['Grok', '$1.42 · 12k'],
-      ['Mistral', '168k tok'],
-      ['Nous', 'Idle']
-    ]
+    JSON.parse(JSON.stringify(groups[1].windows.map(w => [w.label, w.remaining]))),
+    [['5h limit', 72]]
   )
 })

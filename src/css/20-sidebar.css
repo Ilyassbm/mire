@@ -180,32 +180,6 @@
 }
 #mg-usage-limits .mg-usage-ring[data-tone="warn"] .mg-usage-ring-arc { stroke: #e5a93c; }
 #mg-usage-limits .mg-usage-ring[data-tone="crit"] .mg-usage-ring-arc { stroke: #e5534b; }
-#mg-usage-limits .mg-usage-activity {
-  display: flex; flex-direction: column; gap: 3px;
-}
-#mg-usage-limits .mg-usage-activity[data-mg-divided] {
-  padding-top: 6px; border-top: 1px solid var(--mg-hairline);
-}
-#mg-usage-limits .mg-usage-act-head {
-  font-size: 11px; font-weight: 500; line-height: 1.25; color: var(--mg-text-3);
-  margin-bottom: 1px;
-}
-#mg-usage-limits .mg-usage-act-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  font-size: 12px; line-height: 1.3;
-}
-#mg-usage-limits .mg-usage-act-name {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--mg-text-2);
-}
-#mg-usage-limits .mg-usage-act-val {
-  flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
-  color: var(--mg-text-2);
-}
-#mg-usage-limits .mg-usage-act-row[data-mg-idle] .mg-usage-act-name,
-#mg-usage-limits .mg-usage-act-row[data-mg-idle] .mg-usage-act-val {
-  color: var(--mg-text-3);
-}
 
 /* Profile footer: a hairline, the profile row, two square tool buttons */
 #mf-footer { flex-shrink: 0; margin: auto 0 0; display: flex; align-items: center; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid var(--mg-hairline); }
