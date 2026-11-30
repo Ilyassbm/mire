@@ -63,6 +63,39 @@
   font-family: var(--mg-font);
 }
 
+/* Profile picker: quiet rounded pills right below the composer; colour stays
+   on each profile's small dot. Shown only when more than one profile exists. */
+.mg-home-profiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: -10px; }
+.mg-home-profile {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 6px;
+  border: 1px solid var(--mg-hairline); border-radius: 9999px;
+  background: transparent; color: var(--mg-text-3);
+  font-size: var(--mg-fs-meta); line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-home-profile:hover { background: var(--mg-hover); border-color: var(--mg-hairline-strong); color: var(--mg-text-2); }
+.mg-home-profile:active { background: var(--mg-press); }
+.mg-home-profile[data-mg-selected] {
+  background: var(--mg-active); border-color: var(--mg-hairline-bold);
+  color: var(--mg-text); font-weight: 500;
+}
+.mg-home-profile-face {
+  flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; line-height: 0;
+  opacity: 0.85; transition: opacity var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-home-profile-img {
+  flex: none; display: block; width: 16px; height: 16px; border-radius: 9999px; object-fit: cover;
+  opacity: 0.85; transition: opacity var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-home-profile:is(:hover, [data-mg-selected]) :is(.mg-home-profile-face, .mg-home-profile-img) { opacity: 1; }
+.mg-home-profile-dot {
+  flex: none; width: 7px; height: 7px; margin-left: 2px; border-radius: 9999px;
+  background: var(--mg-profile-color, var(--mg-text-3));
+  opacity: 0.7;
+  transition: opacity var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-home-profile:is(:hover, [data-mg-selected]) .mg-home-profile-dot { opacity: 1; }
+
 /* Quick actions: a short row of starters, as the mockup's chips: a raised
    fill, no outline, small type. */
 .mg-home-quick { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -151,7 +184,7 @@
    a reload of the plugin) does not set it again, so nothing replays.
    Motion off and reduced motion are the kill switch in 05-motion.css. */
 @keyframes mg-home-in { from { opacity: 0; transform: translateY(4px); } }
-.mg-home[data-mg-arriving] :is(.mg-home-hello, .mg-home-action, .mg-home-label, .mg-home-row, .mg-home-ghost, .mg-home-note) {
+.mg-home[data-mg-arriving] :is(.mg-home-hello, .mg-home-profile, .mg-home-action, .mg-home-label, .mg-home-row, .mg-home-ghost, .mg-home-note) {
   animation: mg-home-in var(--mg-dur-2) var(--mg-ease-out) both;
   animation-delay: calc(min(var(--mg-i, 0), 10) * var(--mg-dur-1) / 4);
 }

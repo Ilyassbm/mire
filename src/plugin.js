@@ -451,6 +451,43 @@ const KEY_CODES = {
   '[': 'BracketLeft', '\\': 'Backslash', ']': 'BracketRight', '`': 'Backquote'
 }
 
+const SURFACE_MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '')
+const SURFACE_MOD_LABELS = {
+  alt: SURFACE_MAC ? '⌥' : 'Alt',
+  ctrl: SURFACE_MAC ? '⌃' : 'Ctrl',
+  mod: SURFACE_MAC ? '⌘' : 'Ctrl',
+  shift: SURFACE_MAC ? '⇧' : 'Shift'
+}
+const SURFACE_BASE_LABELS = {
+  backspace: '⌫', delete: 'Del', down: '↓', enter: '↵', escape: 'Esc', left: '←',
+  pagedown: 'PgDn', pageup: 'PgUp', right: '→', space: 'Space', tab: '⇥', up: '↑'
+}
+
+const surfaceActionId = key => `monograph.surface.${key}`
+const surfaceDefaultCombo = letter => `${SURFACE_MAC ? 'ctrl+shift+' : 'alt+shift+'}${letter.toLowerCase()}`
+
+function formatSurfaceCombo(combo, fallbackLetter) {
+  if (!combo || typeof combo !== 'string') {
+    return fallbackLetter.toUpperCase()
+  }
+
+  const parts = combo.split('+').filter(Boolean)
+  const base = parts.pop() || ''
+
+  if (!base) {
+    return fallbackLetter.toUpperCase()
+  }
+
+  if (SURFACE_MAC && parts[0] === 'mod' && parts[1] === 'ctrl') {
+    parts.splice(0, 2, 'ctrl', 'mod')
+  }
+
+  const label = SURFACE_BASE_LABELS[base] ?? (/^f\d{1,2}$/i.test(base) || base.length === 1 ? base.toUpperCase() : base)
+  const tokens = [...parts.map(part => SURFACE_MOD_LABELS[part] ?? part), label]
+
+  return SURFACE_MAC ? tokens.join('') : tokens.join('+')
+}
+
 let surfaceHost = null
 let openSurfaces = null
 
@@ -632,7 +669,9 @@ function SurfacesGlyph() {
                     children: [
                       jsx('i', { 'aria-hidden': true, className: `codicon codicon-${row.icon}` }),
                       jsx('span', { children: row.label }),
-                      jsx('kbd', { children: row.letter.toUpperCase() })
+                      jsx('kbd', {
+                        children: formatSurfaceCombo(shortcutFor(surfaceActionId(row.key), surfaceDefaultCombo(row.letter)), row.letter)
+                      })
                     ]
                   },
                   row.key
@@ -643,6 +682,90 @@ function SurfacesGlyph() {
       })
     ]
   })
+}
+
+function registerSurfaceShortcuts(ctx) {
+  const rows = surfaceRows().filter(Boolean)
+  const stops = []
+
+  if (sdk.KEYBINDS_AREA) {
+    for (const row of rows) {
+      try {
+        const stop = ctx.register({
+          area: sdk.KEYBINDS_AREA,
+          data: {
+            category: row.action?.startsWith('nav.') || row.key === 'home' ? 'navigation' : 'view',
+            defaults: [surfaceDefaultCombo(row.letter)],
+            id: surfaceActionId(row.key),
+            label: `Open ${row.label}`,
+            run: () => {
+              const live = surfaceRows().find(item => item?.key === row.key)
+
+              if (live?.ready) {
+                openSurfaces?.(false)
+                window.setTimeout(() => showSurface(live), 0)
+              }
+            }
+          },
+          id: `monograph-surface-keybind-${row.key}`
+        })
+
+        if (typeof stop === 'function') {
+          stops.push(stop)
+        }
+      } catch (error) {
+        console.warn(`[monograph] surface shortcut "${row.key}" skipped:`, error)
+      }
+    }
+  } else {
+    const onKeyDown = event => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey) {
+        return
+      }
+
+      const matchedMod = SURFACE_MAC
+        ? event.ctrlKey && event.shiftKey && !event.altKey
+        : event.altKey && event.shiftKey && !event.ctrlKey
+
+      if (!matchedMod) {
+        return
+      }
+
+      const key = /^[a-z]$/i.test(event.key)
+        ? event.key.toLowerCase()
+        : /^Key[A-Z]$/.test(event.code || '')
+          ? event.code.slice(3).toLowerCase()
+          : ''
+
+      if (!key) {
+        return
+      }
+
+      const live = surfaceRows().find(item => item?.ready && item.letter === key)
+
+      if (!live) {
+        return
+      }
+
+      event.preventDefault()
+      event.stopPropagation()
+      openSurfaces?.(false)
+      window.setTimeout(() => showSurface(live), 0)
+    }
+
+    window.addEventListener('keydown', onKeyDown, true)
+    stops.push(() => window.removeEventListener('keydown', onKeyDown, true))
+  }
+
+  return () => {
+    for (const stop of stops) {
+      try {
+        stop()
+      } catch {
+        // Already disposed on unload.
+      }
+    }
+  }
 }
 
 function effortDrag() {
@@ -3840,8 +3963,10 @@ export default {
     })
 
     root.dataset.mgModules = MODULES.map(module => module.id).join(' ')
+    const stopSurfaceShortcuts = registerSurfaceShortcuts(ctx)
 
     ctx.onDispose(() => {
+      stopSurfaceShortcuts()
       for (const stop of stopModules) {
         try {
           stop?.()

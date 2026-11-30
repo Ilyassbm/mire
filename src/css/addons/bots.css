@@ -9,6 +9,8 @@
    row, button), which stays put. The mascot engine listens for nothing on the
    mascot itself, so nothing is lost. rig: suite bots. */
 svg[data-bloub] { pointer-events: none !important; }
+img.bb-photo { display: block; border-radius: 9999px; object-fit: cover; pointer-events: none; box-shadow: inset 0 0 0 1px var(--mg-hairline-strong); }
+[data-roster-key] [data-bloub-wrap] > img.bb-photo { width: 100% !important; height: 100% !important; }
 
 /* ── Roster ── */
 [data-bb-hero-src] { display: none !important; }
@@ -93,7 +95,8 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
 /* ── Left zone: sessions and bots share one column ── */
 [data-bb-left-zone] { position: relative !important; }
 [data-bb-left-zone] > #mf-footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--mg-surface); }
-[data-bb-left-zone] > :not([data-panel-header]):not(#mf-footer):not(#bb-collapse) { padding-bottom: 58px; }
+[data-bb-left-zone] > #mg-usage-limits { position: absolute; left: 0; right: 0; bottom: var(--mg-footer-h, 52px); z-index: 5; background: var(--mg-surface); }
+[data-bb-left-zone] > :not([data-panel-header]):not(#mf-footer):not(#mg-usage-limits):not(#bb-collapse) { padding-bottom: calc(58px + var(--mg-usage-h, 0px)); }
 [data-bb-left-zone] .uppercase { text-transform: none !important; letter-spacing: 0 !important; font-size: var(--mg-fs-meta) !important; font-weight: 500 !important; color: var(--mg-text-3) !important; }
 [data-bb-sidebar-tabs] { display: none !important; }
 [data-bb-left-zone] { padding-top: var(--mg-header-h) !important; }
@@ -114,19 +117,51 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
   background-size: 100% 1px !important; background-repeat: no-repeat !important;
   background-position: 0 calc(var(--mg-header-h) - 1px) !important;
 }
-[data-bb-collapsed] > #mf-footer { display: none !important; }
+[data-bb-collapsed] > #mf-footer, [data-bb-collapsed] > #mg-usage-limits { display: none !important; }
 [data-bb-rail] { visibility: hidden !important; }
 [data-bb-narrow] { min-width: 180px !important; }
 [data-slot="bot_chat_empty"] { display: none !important; }
 
 /* ── Bot chat: name tag over the thread ── */
 #bb-pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 35;
-  display: flex; align-items: center; gap: 8px; padding: 4px 13px 4px 5px; border-radius: 9999px;
+  display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 7px 0 5px; border-radius: 9999px;
   background: var(--mg-raised); border: 1px solid var(--mg-hairline-strong);
-  font-size: var(--mg-fs-ui); font-weight: 500; color: var(--mg-text); pointer-events: none;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out); }
-#bb-pill:hover { background: var(--mg-raised-2); border-color: var(--mg-hairline-bold); }
+  font-size: var(--mg-fs-ui); font-weight: 500; color: var(--mg-text); pointer-events: auto; cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out); }
+#bb-pill:has(.bb-pill-switch[hidden]) { padding-right: 13px; }
+#bb-pill:hover, #bb-pill[data-bb-menu-open] { background: var(--mg-raised-2); border-color: var(--mg-hairline-bold); }
+#bb-pill:active { transform: translateX(-50%) scale(var(--mg-press-scale)); }
 #bb-pill .bb-pill-ic { display: grid; place-items: center; width: 22px; height: 22px; }
+#bb-pill .bb-pill-switch {
+  display: grid; place-items: center; width: 20px; height: 20px; margin-left: -1px;
+  border: 0; border-radius: 9999px !important; background: transparent; color: var(--mg-text-3);
+  cursor: pointer; padding: 0;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+#bb-pill .bb-pill-switch:hover { background: var(--mg-hover); color: var(--mg-text); }
+#bb-pill[data-bb-menu-open] .bb-pill-switch { background: var(--mg-active); color: var(--mg-text); transform: rotate(180deg); }
+#bb-pill-menu {
+  position: fixed; z-index: 9999; min-width: 184px; max-width: 240px; padding: 5px;
+  border-radius: var(--mg-r-card); background: var(--mg-raised); border: 1px solid var(--mg-hairline-strong);
+  display: flex; flex-direction: column; gap: 1px;
+}
+#bb-pill-menu .bb-pill-menu-head {
+  padding: 4px 8px 5px; font-size: 11px; font-weight: 500; color: var(--mg-text-3);
+}
+#bb-pill-menu .bb-pill-opt {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px;
+  border: 0; border-radius: var(--mg-r-button) !important; background: transparent;
+  color: var(--mg-text-2); font-size: var(--mg-fs-ui); font-weight: 450; text-align: left;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+#bb-pill-menu .bb-pill-opt:hover { background: var(--mg-hover); color: var(--mg-text); }
+#bb-pill-menu .bb-pill-opt[data-bb-current] { color: var(--mg-text); font-weight: 500; }
+#bb-pill-menu .bb-pill-opt-ic { flex: none; width: 18px; height: 18px; display: grid; place-items: center; }
+#bb-pill-menu .bb-pill-opt-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bb-pill-menu .bb-pill-opt-cur { flex: none; font-size: 11px; color: var(--mg-text-3); }
+[data-slot="thread"]:has(> #bb-pill) [data-slot="aui_thread-viewport"] { padding-top: 52px !important; scroll-padding-top: 56px; }
 
 /* ── Sessions ⇄ bots switch in the footer ── */
 #bb-mascot { width: 28px; height: 28px; border-radius: var(--mg-r-button) !important; display: grid; place-items: center; flex-shrink: 0;

@@ -29,8 +29,9 @@ button[data-tour="mg-surfaces"]:active { transform: scale(var(--mg-press-scale))
 .mg-surface-row > i { font-size: 14px !important; color: var(--mg-text-3); transition: color var(--mg-dur-1) var(--mg-ease-out); }
 .mg-surface-row > span { flex: 1; min-width: 0; }
 .mg-surface-row > kbd {
-  display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px;
-  background: var(--mg-active); font: 500 10.5px/1 var(--mg-font); color: var(--mg-text-2);
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px;
+  background: var(--mg-active); font: 500 10.5px/1 var(--mg-font); letter-spacing: 0.02em; color: var(--mg-text-2);
+  white-space: nowrap;
   transition: color var(--mg-dur-1) var(--mg-ease-out), background-color var(--mg-dur-1) var(--mg-ease-out);
 }
 .mg-surface-row:is(:hover, [data-highlighted]) > :is(i, kbd) { color: var(--mg-text); }

@@ -105,9 +105,12 @@ function homeEntranceNextDraft() {
 }
 
 // ── Data ──
-let homeData = { complete: false, error: null, known: new Map(), profile: '', rows: [], status: 'idle', total: 0 }
+let homeData = { complete: false, error: null, known: new Map(), profile: '', route: null, rows: [], status: 'idle', total: 0 }
 let homeLoadedAt = 0
 let homeInflight = null
+let homeInflightProfile = ''
+let homePendingProfile = ''
+let homePendingTimer = 0
 const homeListeners = new Set()
 
 const homeSubscribe = listener => {
@@ -123,7 +126,46 @@ function homeSet(patch) {
   homeListeners.forEach(listener => listener())
 }
 
-const homeProfile = () => String(sdk.host?.state?.profile?.get?.() || '').trim() || 'default'
+const homeLiveProfile = () =>
+  String(sdk.host?.state?.focusedSessionProfile?.get?.() || sdk.host?.state?.profile?.get?.() || '').trim() || 'default'
+
+const homeProfile = () => {
+  const focused = sdk.host?.state?.focusedStoredSessionId?.get?.() ?? null
+
+  return (!focused && homePendingProfile) || homeLiveProfile()
+}
+
+function homeClearPending() {
+  if (!homePendingProfile && !homePendingTimer) {
+    return
+  }
+
+  window.clearTimeout(homePendingTimer)
+  homePendingTimer = 0
+  homePendingProfile = ''
+  homeListeners.forEach(listener => listener())
+}
+
+function homeSetPending(name) {
+  window.clearTimeout(homePendingTimer)
+  homePendingProfile = String(name || '').trim()
+  homePendingTimer = homePendingProfile ? window.setTimeout(homeClearPending, 5_000) : 0
+  homeListeners.forEach(listener => listener())
+}
+
+function homeRouteFor(profile) {
+  const owner = sdk.host?.state?.focusedSessionOwner?.get?.()
+
+  if (owner?.connectionId && owner.profile === profile) {
+    const resolved = SHARED.profiles?.resolveRoute?.({ connectionId: owner.connectionId, profile })
+
+    if (resolved) {
+      return resolved
+    }
+  }
+
+  return SHARED.profiles?.resolveRoute?.(profile) ?? null
+}
 
 const homeKey = session => String(session?._lineage_root_id || session?.id || '')
 
@@ -143,12 +185,18 @@ function homeRow(session) {
   }
 }
 
-async function homeLoad(force = false) {
-  if (homeInflight) {
-    return homeInflight
-  }
+async function homeLoad(force = false, targetProfile = null) {
+  const profile = String(targetProfile || '').trim() || homeProfile()
 
-  const profile = homeProfile()
+  if (homeInflight) {
+    if (homeInflightProfile === profile) {
+      return homeInflight
+    }
+
+    await homeInflight.catch(() => undefined)
+
+    return homeLoad(true, profile)
+  }
 
   if (!force && homeData.status === 'ready' && homeData.profile === profile && Date.now() - homeLoadedAt < HOME_STALE_MS) {
     return undefined
@@ -160,11 +208,15 @@ async function homeLoad(force = false) {
     return undefined
   }
 
+  const route = homeRouteFor(profile)
+  const listRoute = route?.mode === 'remote' ? route : null
+
   // Rows already on screen stay there while the list refreshes.
   homeSet({ error: null, status: homeData.rows.length && homeData.profile === profile ? 'ready' : 'loading' })
 
+  homeInflightProfile = profile
   homeInflight = (async () => {
-    const result = await sdk.host.listPersistedSessions(null, { limit: HOME_FETCH, profile })
+    const result = await sdk.host.listPersistedSessions(listRoute, { limit: HOME_FETCH, profile })
     const sessions = Array.isArray(result?.sessions) ? result.sessions : null
 
     if (!sessions) {
@@ -189,6 +241,7 @@ async function homeLoad(force = false) {
       error: null,
       known,
       profile,
+      route,
       rows: all.filter(row => row.count > 0).sort((a, b) => b.at - a.at),
       status: 'ready',
       total
@@ -197,6 +250,7 @@ async function homeLoad(force = false) {
     .catch(() => homeSet({ error: 'failed', status: 'error' }))
     .finally(() => {
       homeInflight = null
+      homeInflightProfile = ''
     })
 
   return homeInflight
@@ -213,9 +267,10 @@ function homeVerify(ids) {
   }
 
   const profile = homeProfile()
+  const route = homeRouteFor(profile)
 
   homeVerifying = sdk.host
-    .listPersistedSessions(null, { limit: HOME_FETCH_ALL, profile })
+    .listPersistedSessions(route?.mode === 'remote' ? route : null, { limit: HOME_FETCH_ALL, profile })
     .then(result => {
       const sessions = Array.isArray(result?.sessions) ? result.sessions : []
       const total = Number(result?.total)
@@ -489,11 +544,13 @@ function homeVerdict(anchor) {
 // and nothing drawn in its thread. One the list does not know is asked about
 // once and meanwhile never treated as empty.
 function homeKnownEmpty(id, address, running, messages) {
-  const row = homeData.known?.get(id)
+  const profile = homeProfile()
+  const askedKey = `${profile}:${id}`
+  const row = homeData.profile === profile ? homeData.known?.get(id) : null
 
-  if (!row && !homeAsked.has(id)) {
-    homeAsked.add(id)
-    void homeLoad(true)
+  if (!row && !homeAsked.has(askedKey)) {
+    homeAsked.add(askedKey)
+    void homeLoad(true, profile)
   }
 
   const watch = Boolean(row && row.count === 0)
@@ -635,7 +692,7 @@ function useHomeVisible(anchorRef) {
       schedule()
     }
 
-    const stops = ['activeSessionId', 'busy', 'awaitingResponse', 'busyBySession', 'focusedStoredSessionId']
+    const stops = ['activeSessionId', 'busy', 'awaitingResponse', 'busyBySession', 'focusedStoredSessionId', 'focusedSessionProfile', 'profile']
       .map(name => homeAtom(name)?.listen?.(now))
       .filter(Boolean)
 
@@ -669,12 +726,114 @@ function useHomeVisible(anchorRef) {
 
 // ── Actions ──
 function homeOpen(row) {
+  const activeGatewayProfile = String(sdk.host?.state?.profile?.get?.() || '').trim() || 'default'
+
+  if (homeData.profile && homeData.profile !== activeGatewayProfile && typeof sdk.host?.openSession === 'function') {
+    const options = {
+      profile: homeData.profile,
+      ...(homeData.route?.mode === 'remote' ? { route: homeData.route } : {})
+    }
+
+    void sdk.host.openSession(row.id, options).catch(() => {
+      const path = `/${encodeURIComponent(row.id)}`
+
+      try {
+        sdk.host.navigate(path)
+      } catch {
+        window.location.hash = `#${path}`
+      }
+    })
+
+    return
+  }
+
   const path = `/${encodeURIComponent(row.id)}`
 
   try {
     sdk.host.navigate(path)
   } catch {
     window.location.hash = `#${path}`
+  }
+}
+
+async function homeSwitchProfile(address, item) {
+  if (!item?.name) {
+    return
+  }
+
+  const composer = sdk.host?.composer
+
+  if (item.name === homeProfile()) {
+    composer?.focus?.(address)
+
+    return
+  }
+
+  const draft =
+    typeof composer?.getDraft === 'function' && address
+      ? String((await composer.getDraft(address).catch(() => '')) || '')
+      : ''
+
+  if (address === 'new') {
+    homeSetPending(item.name)
+    void homeLoad(true, item.name)
+
+    try {
+      sdk.host?.newChat?.(item.route?.mode === 'remote' ? item.route : item.name)
+    } catch {
+      homeClearPending()
+
+      return
+    }
+
+    window.setTimeout(() => {
+      if (draft && typeof composer?.setDraft === 'function') {
+        void composer.setDraft('new', draft).then(() => composer.focus?.('new'))
+      } else {
+        composer?.focus?.('new')
+      }
+    }, 60)
+
+    return
+  }
+
+  // An empty tile tab already owns a stored session in its original profile,
+  // so picking another profile opens a fresh empty tab for that profile.
+  const previousFocused = homeAtom('focusedStoredSessionId')?.get?.() ?? null
+  const opened = SHARED.profiles?.openTab?.(item, item.label)
+
+  if (!opened) {
+    try {
+      sdk.host?.newChat?.(item.route?.mode === 'remote' ? item.route : item.name)
+    } catch {
+      return
+    }
+  }
+
+  if (draft && typeof composer?.setDraft === 'function') {
+    const atom = homeAtom('focusedStoredSessionId')
+
+    if (atom?.listen) {
+      let timer = 0
+      let stop = null
+      const finish = () => {
+        window.clearTimeout(timer)
+        stop?.()
+        stop = null
+      }
+
+      stop = atom.listen(() => {
+        const nextId = atom.get?.() ?? null
+
+        if (nextId && nextId !== previousFocused) {
+          finish()
+          window.setTimeout(() => {
+            void composer.setDraft(nextId, draft).then(() => composer.focus?.(nextId))
+          }, 80)
+        }
+      })
+      timer = window.setTimeout(finish, 2_500)
+    }
   }
 }
 
@@ -709,10 +868,62 @@ function HomeAvatar({ src }) {
   return jsx('img', { alt: '', className: 'mg-home-avatar', draggable: false, onError: () => setBroken(true), src })
 }
 
+function HomeProfileIcon({ item }) {
+  const mountRef = React.useRef(null)
+  const avRef = React.useRef(null)
+  const bb = typeof window !== 'undefined' ? window.__bloubBots : null
+  const live = bb?.getLook?.(item.name) || null
+  const image = live?.image || null
+  const shape = live?.shape || (item.name === 'default' ? 'circle' : 'blob')
+  const color = live?.color || item.color || '#f4f4f4'
+  const canMount = Boolean(!image && bb?.mount)
+
+  useEffect(() => {
+    const el = mountRef.current
+
+    if (!el || !canMount) {
+      avRef.current?.destroy()
+      avRef.current = null
+
+      return undefined
+    }
+
+    el.replaceChildren()
+    const av = bb.mount(el, { color, mode: 'idle', paper: bb.paper || '#141416', shape, size: 16 })
+
+    avRef.current = av
+
+    return () => {
+      av.destroy()
+
+      if (avRef.current === av) {
+        avRef.current = null
+      }
+    }
+  }, [canMount])
+
+  useEffect(() => {
+    if (canMount && avRef.current) {
+      avRef.current.set({ color, shape })
+    }
+  }, [canMount, color, shape])
+
+  if (image) {
+    return jsx('img', { alt: '', 'aria-hidden': true, className: 'mg-home-profile-img', draggable: false, src: image })
+  }
+
+  if (canMount) {
+    return jsx('span', { 'aria-hidden': true, className: 'mg-home-profile-face', ref: mountRef })
+  }
+
+  return jsx('span', { 'aria-hidden': true, className: 'mg-home-profile-dot' })
+}
+
 // Keyboard in the lists: Up and Down move between the rows (Pinned and
 // Recent are one list), Home and End go to the first and last, Left and Right
-// move between the quick actions. Down from a quick action goes to the first
-// row. Tab still reaches everything, pins included, in reading order.
+// move between the profile pills and between the quick actions. Down moves
+// from profiles to quick actions to the first row; Up reverses it. Tab still
+// reaches everything, pins included, in reading order.
 function homeArrows(event) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
     return
@@ -720,17 +931,27 @@ function homeArrows(event) {
 
   const body = event.currentTarget
   const here = event.target
-  const rows = [...body.querySelectorAll('.mg-home-open')]
+  const profiles = [...body.querySelectorAll('.mg-home-profile')]
   const chips = [...body.querySelectorAll('.mg-home-action')]
+  const rows = [...body.querySelectorAll('.mg-home-open')]
+  const inProfiles = profiles.indexOf(here.closest?.('.mg-home-profile'))
+  const inChips = chips.indexOf(here.closest?.('.mg-home-action'))
   const inRows = rows.indexOf(here.closest?.('.mg-home-row')?.querySelector('.mg-home-open'))
-  const inChips = chips.indexOf(here)
   let next = null
 
-  if (inRows >= 0) {
+  if (inProfiles >= 0) {
+    if (event.key === 'ArrowRight') {
+      next = profiles[Math.min(profiles.length - 1, inProfiles + 1)]
+    } else if (event.key === 'ArrowLeft') {
+      next = profiles[Math.max(0, inProfiles - 1)]
+    } else if (event.key === 'ArrowDown') {
+      next = chips[0] ?? rows[0]
+    }
+  } else if (inRows >= 0) {
     if (event.key === 'ArrowDown') {
       next = rows[Math.min(rows.length - 1, inRows + 1)]
     } else if (event.key === 'ArrowUp') {
-      next = inRows > 0 ? rows[inRows - 1] : chips[0]
+      next = inRows > 0 ? rows[inRows - 1] : (chips[0] ?? profiles[0])
     } else if (event.key === 'Home') {
       next = rows[0]
     } else if (event.key === 'End') {
@@ -741,6 +962,8 @@ function homeArrows(event) {
       next = chips[Math.min(chips.length - 1, inChips + 1)]
     } else if (event.key === 'ArrowLeft') {
       next = chips[Math.max(0, inChips - 1)]
+    } else if (event.key === 'ArrowUp') {
+      next = profiles.find(node => node.hasAttribute('data-mg-selected')) ?? profiles[0]
     } else if (event.key === 'ArrowDown') {
       next = rows[0]
     }
@@ -801,12 +1024,30 @@ function HomeSection({ children, label, start }) {
   })
 }
 
+const HOME_EMPTY_PROFILES = { items: [], routes: [], status: 'idle' }
+const HOME_NOOP_ATOM = { get: () => '', listen: () => () => undefined }
+const homeProfilesSubscribe = listener => (SHARED.profiles?.subscribe ? SHARED.profiles.subscribe(listener) : () => undefined)
+const homeProfilesSnapshot = () => (SHARED.profiles?.snapshot ? SHARED.profiles.snapshot() : HOME_EMPTY_PROFILES)
+
 function HomeBody({ address }) {
   const current = useSyncExternalStore(subscribe, getConfig)
   const data = useSyncExternalStore(homeSubscribe, homeSnapshot)
+  const profiles = useSyncExternalStore(homeProfilesSubscribe, homeProfilesSnapshot)
   const gateway = useAtom(sdk.host.state.gateway)
+  const liveProfileAtom = sdk.host?.state?.focusedSessionProfile || sdk.host?.state?.profile || HOME_NOOP_ATOM
+  const liveProfile = String(useAtom(liveProfileAtom) || '').trim() || 'default'
+  const activeProfile = (address === 'new' && homePendingProfile) || liveProfile
   const [filled, setFilled] = useState(null)
+  const [, bumpLook] = useState(0)
   const bodyRef = React.useRef(null)
+
+  useEffect(() => {
+    const onLook = () => bumpLook(n => n + 1)
+
+    window.addEventListener('bb:look-changed', onLook)
+
+    return () => window.removeEventListener('bb:look-changed', onLook)
+  }, [])
 
   // The lists end 20px above the bottom of the chat, wherever the box sits,
   // and scroll beyond that. Home is out of flow, so sizing it never moves
@@ -851,12 +1092,13 @@ function HomeBody({ address }) {
     }
   }, [])
 
-  // Every arrival reads the list again; rows already known stay on screen.
+  // Every arrival (or profile switch) reads the list again; rows already known stay on screen.
   useEffect(() => {
     if (gateway === 'open') {
-      void homeLoad(true)
+      void SHARED.profiles?.load?.()
+      void homeLoad(true, activeProfile)
     }
-  }, [gateway])
+  }, [gateway, activeProfile])
 
   // A session pinned, unpinned or deleted in another window, or in the
   // sidebar beside home, shows when this window or home is looked at again:
@@ -904,6 +1146,39 @@ function HomeBody({ address }) {
   const recent = data.rows.filter(row => !pinnedKeys.has(row.key) && !pinnedKeys.has(row.id)).slice(0, HOME_RECENT_MAX)
 
   let step = 1
+  const profilesRow =
+    profiles.items.length > 1
+      ? jsx('div', {
+          'aria-label': 'Profile',
+          className: 'mg-home-profiles',
+          role: 'group',
+          children: profiles.items.map(item => {
+            const selected = item.name === activeProfile
+            const liveTitle = window.__bloubBots?.getLook?.(item.name)?.title
+            const label = liveTitle || item.label
+
+            return jsxs(
+              'button',
+              {
+                'aria-pressed': selected,
+                className: 'mg-home-profile',
+                'data-mg-profile': item.name,
+                'data-mg-selected': selected ? '' : undefined,
+                onClick: () => void homeSwitchProfile(address, item),
+                style: { ...homeStep(step++), ...(item.color ? { '--mg-profile-color': item.color } : {}) },
+                title: label === item.name ? label : `${label} (${item.name})`,
+                type: 'button',
+                children: [
+                  jsx(HomeProfileIcon, { item }),
+                  jsx('span', { children: label })
+                ]
+              },
+              item.name
+            )
+          })
+        })
+      : null
+
   const quick = jsx('div', {
     'aria-label': 'Quick actions',
     className: 'mg-home-quick',
@@ -974,7 +1249,7 @@ function HomeBody({ address }) {
     className: 'mg-home-body',
     onKeyDown: homeArrows,
     ref: bodyRef,
-    children: [quick, pinned, jsx(HomeSection, { label: 'Recent', start: step++, children: recentBody })]
+    children: [profilesRow, quick, pinned, jsx(HomeSection, { label: 'Recent', start: step++, children: recentBody })]
   })
 }
 
@@ -1087,6 +1362,28 @@ MODULES.push({
     if (typeof stopSessionsEvent === 'function') {
       undo.push(stopSessionsEvent)
     }
+
+    // Clear optimistic profile selection once the host catches up, and refresh
+    // home's list whenever the focused profile changes.
+    for (const atomName of ['focusedSessionProfile', 'profile']) {
+      const stopProfileAtom = homeAtom(atomName)?.listen?.(() => {
+        if (homePendingProfile && homeLiveProfile() === homePendingProfile) {
+          homeClearPending()
+        }
+
+        if (document.querySelector('[data-mg-home-dock]')) {
+          void homeLoad(true)
+        }
+      })
+
+      if (typeof stopProfileAtom === 'function') {
+        undo.push(stopProfileAtom)
+      }
+    }
+
+    undo.push(() => {
+      homeClearPending()
+    })
 
     try {
       const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('hermes:sessions') : null

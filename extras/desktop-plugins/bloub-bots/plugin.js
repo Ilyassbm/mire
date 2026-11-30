@@ -36,13 +36,114 @@ const __set = (el, k, v = '') => { if (el && el.getAttribute(k) !== v) el.setAtt
 const __throttle = (fn, ms) => { let t = 0, last = 0; return () => { if (t) return; const wait = Math.max(0, ms - (performance.now() - last)); t = setTimeout(() => { t = 0; last = performance.now(); fn() }, wait) } }
 
 const PAPER = '#141416'
-const known = new Map()   // bot name -> { shape, color, title }
-const faces = new WeakMap() // original svg -> { av, wrap }
+const known = new Map()   // bot name -> { shape, color, title, image }
+const overrides = new Map() // local user edits from bot-panel, outranking stale SVG reads
+const faces = new WeakMap() // original svg -> { av, wrap, target, img }
 
 const PRIMARY = { shape: 'circle', color: '#f4f4f4' }
+
+function loadStoredLooks() {
+  const absorb = (profile, entry) => {
+    if (!profile || !entry || typeof entry !== 'object') return
+    const prev = known.get(profile) || {}
+    const img = typeof entry.image === 'string' && /^data:image\//i.test(entry.image) ? entry.image : (entry.image === null ? null : prev.image)
+    known.set(profile, {
+      shape: entry.shape || prev.shape,
+      color: entry.color || prev.color,
+      title: entry.title || prev.title,
+      image: entry.imageKind === 'shape' ? null : img
+    })
+  }
+  try {
+    for (const key of ['hermes.plugin.hermes-bots.bot-meta', 'hermes.plugin.hermes-bots.bot-meta-v2']) {
+      const raw = JSON.parse(localStorage.getItem(key) || 'null')
+      if (!raw || typeof raw !== 'object') continue
+      for (const [k, v] of Object.entries(raw)) {
+        const name = k.includes('::') ? k.slice(k.indexOf('::') + 2) : k
+        absorb(name, v)
+      }
+    }
+  } catch {}
+  try {
+    const raw = JSON.parse(localStorage.getItem('hermes.plugin.bot-panel.avatars') || 'null')
+    if (raw && typeof raw === 'object') {
+      for (const [name, v] of Object.entries(raw)) {
+        absorb(name, v)
+        if (v && typeof v === 'object') overrides.set(name, v)
+      }
+    }
+  } catch {}
+}
+
+function readDomImage(name) {
+  if (!name) return null
+  const row = [...document.querySelectorAll('[data-roster-key]')].find(n => (n.getAttribute('data-roster-key') || '').endsWith(`::${name}`))
+  const img = row?.querySelector('img[src^="data:image/"], img[src^="blob:"], img[src^="http"]')
+  return img?.getAttribute('src') || null
+}
+
+function getLook(name) {
+  const profile = String(name || 'default').trim() || 'default'
+  const base = profile === 'default' ? PRIMARY : { shape: 'blob', color: '#f2f2f2' }
+  const k = known.get(profile) || {}
+  const ov = overrides.get(profile) || {}
+  const domImg = ov.image === null ? null : readDomImage(profile)
+  const image = ov.image !== undefined ? ov.image : (k.image !== undefined ? k.image : domImg)
+  return {
+    shape: ov.shape || k.shape || base.shape,
+    color: ov.color || k.color || base.color,
+    title: ov.title || k.title || fmtTitle(profile),
+    image: image || null
+  }
+}
+
+function paintSlot(container, state, { size, shape, color, image, mode }) {
+  if (!container) return state
+  if (image && /^data:image\/|^blob:|^https?:/i.test(image)) {
+    if (state.av) { state.av.destroy(); state.av = null }
+    if (!state.img || state.img.parentElement !== container) {
+      container.replaceChildren()
+      state.img = document.createElement('img')
+      state.img.className = 'bb-photo'
+      state.img.alt = ''
+      state.img.draggable = false
+      container.appendChild(state.img)
+    }
+    if (state.img.getAttribute('src') !== image) state.img.setAttribute('src', image)
+    state.img.style.width = `${size}px`
+    state.img.style.height = `${size}px`
+    return state
+  }
+  if (state.img) { state.img.remove(); state.img = null }
+  if (!state.av || !state.av.el.isConnected || state.av.el.parentElement !== container) {
+    state.av?.destroy()
+    container.replaceChildren()
+    state.av = mount(container, { size, shape: shape || 'circle', color: color || '#f2f2f2', paper: PAPER, mode: mode || 'idle' })
+  } else {
+    state.av.set({ size, shape: shape || 'circle', color: color || '#f2f2f2', mode: mode || 'idle' })
+  }
+  return state
+}
+
+function setLook(name, patch = {}) {
+  const profile = String(name || 'default').trim() || 'default'
+  const prev = known.get(profile) || {}
+  const next = { ...prev, ...patch }
+  known.set(profile, next)
+  overrides.set(profile, { ...(overrides.get(profile) || {}), ...patch })
+  sync()
+  renderHero()
+  renderPill()
+  window.dispatchEvent(new CustomEvent('bb:look-changed', { detail: { profile, ...getLook(profile) } }))
+}
+
 function readFace(svg) {
-  if (svg.getAttribute('data-bot-face') === 'default') {
-    return { ...PRIMARY, mode: /work|think/.test(svg.getAttribute('data-hb-mood') || '') ? 'work' : 'idle', size: Number(svg.getAttribute('width')) || svg.getBoundingClientRect().width || 36 }
+  const name = svg.getAttribute('data-bot-face')
+  const mode = /work|think/.test(svg.getAttribute('data-hb-mood') || '') ? 'work' : 'idle'
+  const size = Number(svg.getAttribute('width')) || svg.getBoundingClientRect().width || 36
+  if (name === 'default') {
+    const lk = getLook('default')
+    return { shape: lk.shape, color: lk.color, image: lk.image, mode, size }
   }
   const isBlob = !svg.hasAttribute('data-hb-math')
   const body = svg.querySelector('[data-hb-body]') || svg.querySelector('path[fill], circle[fill], rect[fill]')
@@ -52,11 +153,14 @@ function readFace(svg) {
     color = fills[0] || color
   }
   if (!/^#|^rgb|^hsl/.test(color)) color = '#f2f2f2'
+  const ov = name ? overrides.get(name) : null
+  const k = name ? known.get(name) : null
   return {
-    shape: isBlob ? 'blob' : (svg.getAttribute('data-hb-shape') || 'circle'),
-    color,
-    mode: /work|think/.test(svg.getAttribute('data-hb-mood') || '') ? 'work' : 'idle',
-    size: Number(svg.getAttribute('width')) || svg.getBoundingClientRect().width || 36,
+    shape: ov?.shape || (isBlob ? 'blob' : (svg.getAttribute('data-hb-shape') || 'circle')),
+    color: ov?.color || color,
+    image: ov && ov.image !== undefined ? ov.image : (k?.image || null),
+    mode,
+    size,
   }
 }
 
@@ -64,7 +168,7 @@ function adopt(svg) {
   if (faces.has(svg) || svg.closest('[data-bloub-wrap]')) return
   const f = readFace(svg)
   const name = svg.getAttribute('data-bot-face')
-  if (name && !known.has(name)) known.set(name, { shape: f.shape, color: f.color })
+  if (name && !known.has(name)) known.set(name, { shape: f.shape, color: f.color, image: f.image || null })
   const wrap = document.createElement('span')
   wrap.setAttribute('data-bloub-wrap', '')
   wrap.style.cssText = `display:inline-grid;place-items:center;width:${f.size}px;height:${f.size}px;line-height:0;flex-shrink:0`
@@ -72,8 +176,8 @@ function adopt(svg) {
   target.style.display = 'none'
   target.setAttribute('data-bloub-hidden', '')
   target.parentElement.insertBefore(wrap, target.nextSibling)
-  const av = mount(wrap, { size: f.size, shape: f.shape, color: f.color, paper: PAPER, mode: f.mode })
-  faces.set(svg, { av, wrap, target })
+  const state = paintSlot(wrap, { av: null, img: null }, f)
+  faces.set(svg, { ...state, wrap, target })
   live.add(svg)
 }
 
@@ -81,11 +185,14 @@ const live = new Set()
 function sync() {
   for (const svg of live) {
     const rec = faces.get(svg)
-    if (!svg.isConnected) { rec?.av.destroy(); rec?.wrap.remove(); live.delete(svg); continue }
+    if (!svg.isConnected) { rec?.av?.destroy(); rec?.wrap.remove(); live.delete(svg); continue }
     const f = readFace(svg)
-    rec.av.set({ shape: f.shape, color: f.color, mode: f.mode })
+    paintSlot(rec.wrap, rec, f)
     const name = svg.getAttribute('data-bot-face')
-    if (name) known.set(name, { ...(known.get(name) || {}), shape: f.shape, color: f.color })
+    if (name) {
+      const prev = known.get(name) || {}
+      known.set(name, { ...prev, shape: f.shape, color: f.color })
+    }
   }
 }
 
@@ -93,47 +200,245 @@ function scan() {
   document.querySelectorAll('svg[data-bot-face]:not([data-bloub])').forEach(adopt)
 }
 
-// ---- bot chat pill ----
+// ---- bot chat pill & quick profile switcher ----
 let metaLoaded = false
-async function loadMeta() {
-  if (metaLoaded) return
-  metaLoaded = true
+let metaLoading = false
+let profileOrder = []
+let cachedRoutes = []
+const fmtTitle = name => {
+  if (!name || name === 'default') return document.querySelector('#bb-hero .bb-hero-name')?.textContent?.trim() || 'Hermes'
+  const row = [...document.querySelectorAll('[data-roster-key]')].find(n => (n.getAttribute('data-roster-key') || '').endsWith(`::${name}`))
+  const fromRow = row?.querySelector('.truncate.font-medium')?.textContent?.trim()
+  return fromRow || name.charAt(0).toUpperCase() + name.slice(1)
+}
+async function loadMeta(force = false) {
+  if (metaLoading || (metaLoaded && !force)) return
+  metaLoading = true
   try {
-    const r = await host.request('profiles.list', { include_sessions: false })
-    for (const p of r?.profiles || []) {
+    const [r, routes] = await Promise.all([
+      host.request('profiles.list', { include_sessions: false }),
+      typeof host.profileRoutes === 'function' ? host.profileRoutes().catch(() => []) : Promise.resolve([])
+    ])
+    if (Array.isArray(routes) && routes.length) cachedRoutes = routes
+    const list = r?.profiles || []
+    if (list.length) metaLoaded = true
+    const order = []
+    for (const p of list) {
       const m = p?.ui_meta?.['hermes-bots'] || {}
       const prev = known.get(p.name) || {}
-      known.set(p.name, { shape: m.shape || prev.shape, color: m.color || prev.color, title: m.title || p.name })
+      const title = m.title || p.display_name || prev.title || (p.name === 'default' ? '' : p.name.charAt(0).toUpperCase() + p.name.slice(1))
+      known.set(p.name, { shape: m.shape || prev.shape, color: m.color || prev.color, title })
+      if (m.hidden !== true) order.push(p.name)
     }
+    if (order.length) {
+      order.sort((a, b) => (a === 'default' ? -1 : b === 'default' ? 1 : 0))
+      profileOrder = order
+    }
+    renderPill()
+  } catch {}
+  finally { metaLoading = false }
+}
+function listSwitchableProfiles() {
+  if (profileOrder.length) return profileOrder
+  const names = [...known.keys()]
+  if (!names.includes('default')) names.unshift('default')
+  return names
+}
+function openNewChatForProfile(profile, label) {
+  if (typeof host.newChat !== 'function') return
+  const name = String(profile || '').trim() || 'default'
+  const activeConn = String(host.state.connectionId?.get?.() || '').trim() || 'local'
+  const match =
+    cachedRoutes.find(r => r?.profile === name && r?.connectionId === activeConn) ||
+    cachedRoutes.find(r => r?.profile === name)
+  const route = match
+    ? {
+        connectionId: String(match.connectionId || activeConn),
+        mode: match.mode === 'remote' ? 'remote' : 'local',
+        profile: name,
+        targetProfile: String(match.targetProfile || name)
+      }
+    : {
+        connectionId: activeConn,
+        mode: activeConn === 'local' ? 'local' : 'remote',
+        profile: name,
+        targetProfile: name
+      }
+  const ownerKey = `bot:${route.connectionId}::${route.profile}`
+  if (label && typeof host.setWorkspaceOwnerLabel === 'function') {
+    try { host.setWorkspaceOwnerLabel(ownerKey, label) } catch {}
+  }
+  try {
+    host.newChat(route, { workspaceMode: 'bots', workspaceOwnerKey: ownerKey })
   } catch {}
 }
-let pillAv = null
-function renderPill() {
-  const profile = host.state.focusedSessionProfile?.get?.() || null
-  const thread = [...document.querySelectorAll('[data-slot="thread"]')].find(t => t.offsetParent)
-  let pill = document.getElementById('bb-pill')
-  const isBot = profile && profile !== 'default'
-  if (!isBot || !thread) { pill?.remove(); pillAv = null; return }
+
+let pillMenuEl = null
+let pillMenuAvs = []
+let pillMenuCleanup = null
+function closePillMenu() {
+  pillMenuCleanup?.(); pillMenuCleanup = null
+  for (const av of pillMenuAvs) { try { av.destroy() } catch {} }
+  pillMenuAvs = []
+  pillMenuEl?.remove(); pillMenuEl = null
+  document.getElementById('bb-pill')?.removeAttribute('data-bb-menu-open')
+}
+function openPillMenu(anchorEl, currentProfile) {
+  if (pillMenuEl) { closePillMenu(); return }
   loadMeta()
-  const k = { ...(known.get(profile) || {}), ...(profile === 'default' ? PRIMARY : {}) }
-  const title = k.title || profile
+  const profiles = listSwitchableProfiles()
+  if (!profiles.length) return
+  const menu = document.createElement('div')
+  menu.id = 'bb-pill-menu'
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', 'New chat with profile')
+  const head = document.createElement('div')
+  head.className = 'bb-pill-menu-head'
+  head.textContent = 'New chat with'
+  menu.appendChild(head)
+  for (const name of profiles) {
+    const lk = getLook(name)
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'bb-pill-opt'
+    btn.setAttribute('role', 'menuitem')
+    if (name === currentProfile) btn.setAttribute('data-bb-current', '')
+    const ic = document.createElement('span')
+    ic.className = 'bb-pill-opt-ic'
+    if (lk.image) {
+      const img = document.createElement('img')
+      img.className = 'bb-photo'
+      img.src = lk.image
+      img.alt = ''
+      img.style.width = '18px'
+      img.style.height = '18px'
+      ic.appendChild(img)
+    } else {
+      const av = mount(ic, { size: 18, shape: lk.shape, color: lk.color, paper: PAPER, mode: 'idle' })
+      pillMenuAvs.push(av)
+    }
+    const tx = document.createElement('span')
+    tx.className = 'bb-pill-opt-tx'
+    tx.textContent = lk.title || name
+    btn.append(ic, tx)
+    if (name === currentProfile) {
+      const cur = document.createElement('span')
+      cur.className = 'bb-pill-opt-cur'
+      cur.textContent = 'Active'
+      btn.appendChild(cur)
+    }
+    btn.addEventListener('pointerdown', e => { e.stopPropagation() })
+    btn.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation()
+      closePillMenu()
+      openNewChatForProfile(name, lk.title || name)
+    })
+    menu.appendChild(btn)
+  }
+  document.body.appendChild(menu)
+  pillMenuEl = menu
+  anchorEl?.setAttribute('data-bb-menu-open', '')
+  const ar = anchorEl.getBoundingClientRect()
+  const mr = menu.getBoundingClientRect()
+  const left = Math.max(8, Math.min(window.innerWidth - mr.width - 8, ar.left + ar.width / 2 - mr.width / 2))
+  const top = Math.min(window.innerHeight - mr.height - 8, ar.bottom + 6)
+  menu.style.left = `${Math.round(left)}px`
+  menu.style.top = `${Math.round(top)}px`
+  const onDown = e => {
+    if (menu.contains(e.target) || anchorEl?.contains(e.target)) return
+    closePillMenu()
+  }
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); closePillMenu() } }
+  const onBlur = () => closePillMenu()
+  window.addEventListener('pointerdown', onDown, true)
+  window.addEventListener('keydown', onKey, true)
+  window.addEventListener('resize', onBlur)
+  window.addEventListener('blur', onBlur)
+  pillMenuCleanup = () => {
+    window.removeEventListener('pointerdown', onDown, true)
+    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('resize', onBlur)
+    window.removeEventListener('blur', onBlur)
+  }
+}
+
+let pillState = { av: null, img: null }
+function activeThread() {
+  const threads = [...document.querySelectorAll('[data-slot="thread"]')].filter(t => t.offsetParent && !t.closest('[inert], [aria-hidden="true"]:not([data-aria-hidden])'))
+  if (threads.length <= 1) return threads[0] || null
+  const focused = host.state.focusedStoredSessionId?.get?.()
+  if (focused) {
+    const match = threads.find(t => t.closest(`[data-composer-target="tile:${focused}"]`))
+    if (match) return match
+  }
+  return threads.find(t => {
+    const r = t.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 160))
+    return hit && t.contains(hit)
+  }) || threads[0]
+}
+function renderPill() {
+  const profile = String(host.state.focusedSessionProfile?.get?.() || host.state.profile?.get?.() || 'default').trim() || 'default'
+  const thread = activeThread()
+  let pill = document.getElementById('bb-pill')
+  if (!thread) { closePillMenu(); pill?.remove(); pillState.av?.destroy(); pillState = { av: null, img: null }; return }
+  loadMeta()
+  const lk = getLook(profile)
   if (!pill || pill.parentElement !== thread) {
+    closePillMenu()
     pill?.remove()
+    pillState.av?.destroy(); pillState = { av: null, img: null }
     pill = document.createElement('div'); pill.id = 'bb-pill'
-    // click → bot-panel plugin toggles the right-sidebar bot inspector
-    pill.setAttribute('role', 'button'); pill.title = 'Bot settings'
+    // click → bot-panel plugin toggles the right-sidebar bot inspector; caret / right-click → profile switcher
+    pill.setAttribute('role', 'button'); pill.tabIndex = 0; pill.title = 'Bot panel (right-click to switch profile)'
     pill.style.pointerEvents = 'auto'; pill.style.cursor = 'pointer'
     let pd = 0
-    pill.addEventListener('pointerdown', e => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); pd = Date.now(); window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel')) })
-    pill.addEventListener('click', e => { e.stopPropagation(); if (Date.now() - pd > 600) window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel')) })
+    pill.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target?.closest?.('.bb-pill-switch')) return
+      e.preventDefault(); e.stopPropagation(); pd = Date.now()
+      closePillMenu()
+      window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel'))
+    })
+    pill.addEventListener('click', e => {
+      if (e.target?.closest?.('.bb-pill-switch')) return
+      e.stopPropagation()
+      if (Date.now() - pd > 600) { closePillMenu(); window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel')) }
+    })
+    pill.addEventListener('keydown', e => {
+      if (e.target?.closest?.('.bb-pill-switch')) return
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closePillMenu(); window.dispatchEvent(new CustomEvent('bb:toggle-bot-panel')) }
+    })
+    pill.addEventListener('contextmenu', e => {
+      e.preventDefault(); e.stopPropagation()
+      const cur = pill.getAttribute('data-profile') || 'default'
+      openPillMenu(pill, cur)
+    })
     const ic = document.createElement('span'); ic.className = 'bb-pill-ic'
     const tx = document.createElement('span'); tx.className = 'bb-pill-tx'
-    pill.append(ic, tx); thread.appendChild(pill)
-    pillAv = mount(ic, { size: 22, shape: k.shape || 'circle', color: k.color || '#f2f2f2', paper: PAPER, mode: 'idle' })
+    const sw = document.createElement('button')
+    sw.type = 'button'; sw.className = 'bb-pill-switch'
+    sw.setAttribute('aria-label', 'New chat with another profile')
+    sw.title = 'New chat with another profile'
+    sw.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>'
+    let swPd = 0
+    sw.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return
+      e.preventDefault(); e.stopPropagation(); swPd = Date.now()
+      openPillMenu(pill, pill.getAttribute('data-profile') || 'default')
+    })
+    sw.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation()
+      if (Date.now() - swPd > 600) openPillMenu(pill, pill.getAttribute('data-profile') || 'default')
+    })
+    pill.append(ic, tx, sw); thread.appendChild(pill)
   }
-  pill.querySelector('.bb-pill-tx').textContent = title
+  const tx = pill.querySelector('.bb-pill-tx')
+  if (tx && tx.textContent !== lk.title) tx.textContent = lk.title
+  const sw = pill.querySelector('.bb-pill-switch')
+  if (sw) sw.hidden = listSwitchableProfiles().length <= 1
+  pill.setAttribute('data-profile', profile)
   const busy = host.state.busy?.get?.()
-  pillAv?.set({ shape: k.shape || 'circle', color: k.color || '#f2f2f2', mode: busy ? 'work' : 'idle' })
+  paintSlot(pill.querySelector('.bb-pill-ic'), pillState, { size: 22, shape: lk.shape, color: lk.color, image: lk.image, mode: busy ? 'work' : 'idle' })
 }
 
 // ---- sidebar mascot: Sessions <-> Bots ----
@@ -304,12 +609,12 @@ function renderPicker() {
 }
 
 // ---- Bots pane: primary bot as a big head on top, team listed below ----
-let heroAv = null
+let heroState = { av: null, img: null }
 function renderHero() {
   const row = document.querySelector('[data-roster-key$="::default"]')
   let hero = document.getElementById('bb-hero')
   if (!row || !visibleAdd()) document.querySelectorAll('[data-bb-zone-skip]').forEach(n => { n.removeAttribute('data-bb-zone-skip'); n.removeAttribute('data-context-menu-skip') })
-  if (!row || !row.offsetParent && !row.hasAttribute('data-bb-hero-src')) { if (!row) { hero?.remove(); heroAv = null } ; if (!row) return }
+  if (!row || !row.offsetParent && !row.hasAttribute('data-bb-hero-src')) { if (!row) { hero?.remove(); heroState.av?.destroy(); heroState = { av: null, img: null } } ; if (!row) return }
   // the roster list = nearest scroll container above the row
   let list = row.parentElement
   while (list && list !== document.body && getComputedStyle(list).overflowY === 'visible') list = list.parentElement
@@ -320,22 +625,23 @@ function renderHero() {
   const z = vA?.host || list
   document.querySelectorAll('[data-bb-zone-skip]').forEach(n => { if (n !== z || !addB) { n.removeAttribute('data-bb-zone-skip'); n.removeAttribute('data-context-menu-skip') } })
   if (addB && !z.hasAttribute('data-context-menu-skip')) { z.setAttribute('data-context-menu-skip', ''); z.setAttribute('data-bb-zone-skip', '') }
-  const name = row.querySelector('.truncate.font-medium')?.textContent?.trim() || 'Hermes'
+  const lk = getLook('default')
+  const name = (overrides.get('default')?.title) || row.querySelector('.truncate.font-medium')?.textContent?.trim() || lk.title || 'Hermes'
   const working = !!row.querySelector('[data-hb-mood="work"], [data-hb-mood="think"]')
   if (!hero || hero.parentElement !== list || list.firstElementChild !== hero) {
     hero?.remove()
+    heroState.av?.destroy(); heroState = { av: null, img: null }
     hero = document.createElement('button'); hero.id = 'bb-hero'; hero.type = 'button'
     const face = document.createElement('span'); face.className = 'bb-hero-face'
     const nm = document.createElement('span'); nm.className = 'bb-hero-name'
     hero.append(face, nm)
     list.insertBefore(hero, list.firstChild)
-    heroAv = mount(face, { size: 76, ...PRIMARY, paper: PAPER, mode: 'idle' })
     hero.addEventListener('click', () => document.querySelector('[data-roster-key$="::default"]')?.click())
     hero.addEventListener('contextmenu', e => { e.preventDefault(); const r = document.querySelector('[data-roster-key$="::default"]'); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: e.clientX, clientY: e.clientY })) })
   }
   const hn = hero.querySelector('.bb-hero-name'); if (hn.textContent !== name) hn.textContent = name
   const act = row.className.includes('row-active'); if (hero.hasAttribute('data-active') !== act) hero.toggleAttribute('data-active', act)
-  heroAv?.set({ mode: working ? 'work' : 'idle' })
+  paintSlot(hero.querySelector('.bb-hero-face'), heroState, { size: 76, shape: lk.shape, color: lk.color, image: lk.image, mode: working ? 'work' : 'idle' })
   // header: tag it for styling
   const add = [...document.querySelectorAll('button[aria-label="New bot or group chat"]')].find(b => b.offsetParent)
   __set(add?.parentElement?.parentElement, 'data-bb-roster-head')
@@ -346,6 +652,9 @@ export default {
   name: 'Bloub Bots',
   register(ctx) {
     pctx = ctx
+    loadStoredLooks()
+    const api = { colors: PICK_COLORS, getLook, mount, paper: PAPER, setLook, shapes: PICK_SHAPES }
+    window.__bloubBots = api
     window.addEventListener('contextmenu', rosterContextMenu, true)
     window.addEventListener('pointerdown', rosterPress, true)
     const run = () => { try { scan(); renderMascot(); renderPill(); renderPicker(); renderHero(); placeCollapse() } catch (e) { console.warn('bloub-bots', e) } }
@@ -353,11 +662,22 @@ export default {
     const mo = new MutationObserver(recs => { if (__relevant(recs)) runT() })
     mo.observe(document.body, { childList: true, subtree: true })
     const iv = setInterval(() => { if (document.hidden) return; sync(); renderPill(); placeCollapse(); renderHero() }, 1500)
+    const unsubs = [
+      host.state.focusedSessionProfile?.listen?.(() => renderPill()),
+      host.state.profile?.listen?.(() => renderPill()),
+      host.state.focusedStoredSessionId?.listen?.(() => setTimeout(renderPill, 40)),
+      host.state.busy?.listen?.(() => renderPill()),
+      host.state.gateway?.listen?.(() => { if (host.state.gateway?.get?.() === 'open') loadMeta(true) })
+    ].filter(Boolean)
     run()
     ctx.onDispose(() => {
-      mo.disconnect(); clearInterval(iv)
-      for (const svg of live) { const r = faces.get(svg); r?.av.destroy(); r?.wrap.remove(); if (r?.target) r.target.style.display = '' }
+      if (window.__bloubBots === api) delete window.__bloubBots
+      mo.disconnect(); clearInterval(iv); unsubs.forEach(u => { try { u() } catch {} })
+      for (const svg of live) { const r = faces.get(svg); r?.av?.destroy(); r?.wrap.remove(); if (r?.target) r.target.style.display = '' }
       live.clear()
+      closePillMenu()
+      pillState.av?.destroy(); pillState = { av: null, img: null }
+      heroState.av?.destroy(); heroState = { av: null, img: null }
       document.getElementById('bb-pill')?.remove(); document.getElementById('bb-mascot')?.remove(); document.getElementById('bb-hero')?.remove()
       window.removeEventListener('contextmenu', rosterContextMenu, true); window.removeEventListener('pointerdown', rosterPress, true); document.querySelectorAll('[data-bb-narrow]').forEach(n => n.removeAttribute('data-bb-narrow'))
       document.querySelectorAll('[data-bb-sidebar-tabs]').forEach(n => n.removeAttribute('data-bb-sidebar-tabs'))
