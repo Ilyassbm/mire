@@ -1002,9 +1002,16 @@ function renderGroups() {
     const display = pref.title || name
     if (titleEl && titleEl.textContent !== display) titleEl.textContent = display
     btn.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
-    const outer = btn.closest('.grid.min-w-0')
-    if (outer && outer.contains(btn) && outer !== list) {
-      outer.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
+    // Only hide the immediate wrapper if it wraps THIS group row alone (never the shared roster grid!)
+    const wrap = btn.parentElement
+    if (
+      wrap &&
+      wrap !== list &&
+      !wrap.hasAttribute('data-slot') &&
+      wrap.querySelectorAll('[data-roster-key]').length === 0 &&
+      wrap.querySelectorAll('[data-bb-group-row]').length === 1
+    ) {
+      wrap.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
     }
     const members = readGroupMembers(btn)
     // Upgrade the left icon slot to a 46px 2x2 Bloub cluster (or custom photo/badge)
