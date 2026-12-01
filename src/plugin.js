@@ -588,20 +588,101 @@ function SurfacesGlyph() {
   // for a trigger that can hold focus; this trigger is a span inside Hermes'
   // button, so the button is focused by hand.
   const closing = React.useRef(null)
+  const hoverOpenTimer = React.useRef(0)
+  const hoverCloseTimer = React.useRef(0)
+  const pinned = React.useRef(false)
+  const openedAt = React.useRef(0)
+
+  const clearHoverTimers = () => {
+    window.clearTimeout(hoverOpenTimer.current)
+    window.clearTimeout(hoverCloseTimer.current)
+    hoverOpenTimer.current = 0
+    hoverCloseTimer.current = 0
+  }
+
+  const scheduleHoverClose = () => {
+    window.clearTimeout(hoverOpenTimer.current)
+    hoverOpenTimer.current = 0
+
+    if (pinned.current) {
+      return
+    }
+
+    window.clearTimeout(hoverCloseTimer.current)
+    hoverCloseTimer.current = window.setTimeout(() => {
+      hoverCloseTimer.current = 0
+
+      if (!pinned.current) {
+        closing.current = 'outside'
+        setOpen(false)
+      }
+    }, 180)
+  }
 
   useEffect(() => {
-    openSurfaces = setOpen
+    openSurfaces = next => {
+      clearHoverTimers()
+
+      if (!next) {
+        pinned.current = false
+      }
+
+      setOpen(next)
+    }
 
     return () => {
-      if (openSurfaces === setOpen) {
+      clearHoverTimers()
+
+      if (openSurfaces) {
         openSurfaces = null
       }
+    }
+  }, [])
+
+  // Hovering the titlebar button opens the surfaces panel smoothly; moving the
+  // pointer down into the menu keeps it open; clicking pins/toggles it.
+  useEffect(() => {
+    const btn = hit.current?.closest('button') ?? hit.current
+
+    if (!btn) {
+      return undefined
+    }
+
+    const onEnter = () => {
+      window.clearTimeout(hoverCloseTimer.current)
+      hoverCloseTimer.current = 0
+
+      if (!hoverOpenTimer.current) {
+        hoverOpenTimer.current = window.setTimeout(() => {
+          hoverOpenTimer.current = 0
+          closing.current = null
+          setOpen(prev => {
+            if (!prev) {
+              openedAt.current = Date.now()
+            }
+
+            return true
+          })
+        }, 70)
+      }
+    }
+
+    const onLeave = () => scheduleHoverClose()
+
+    btn.addEventListener('mouseenter', onEnter)
+    btn.addEventListener('mouseleave', onLeave)
+
+    return () => {
+      btn.removeEventListener('mouseenter', onEnter)
+      btn.removeEventListener('mouseleave', onLeave)
     }
   }, [])
 
   const rows = open ? surfaceRows() : []
 
   const pick = row => {
+    clearHoverTimers()
+    pinned.current = false
     closing.current = 'picked'
     setOpen(false)
     // After the menu is gone, so the surface keeps the focus it takes.
@@ -609,12 +690,29 @@ function SurfacesGlyph() {
   }
 
   return jsxs(sdk.DropdownMenu, {
+    modal: false,
     onOpenChange: next => {
+      clearHoverTimers()
+
       if (next) {
         closing.current = null
+        pinned.current = true
+        openedAt.current = Date.now()
+        setOpen(true)
+
+        return
       }
 
-      setOpen(next)
+      // If the menu just opened from hover and the user immediately clicked the
+      // trigger, pin it open instead of flickering shut.
+      if (!pinned.current && Date.now() - openedAt.current < 450) {
+        pinned.current = true
+
+        return
+      }
+
+      pinned.current = false
+      setOpen(false)
     },
     open,
     children: [
@@ -639,8 +737,14 @@ function SurfacesGlyph() {
           closing.current = null
         },
         onInteractOutside: () => {
+          pinned.current = false
           closing.current = closing.current ?? 'outside'
         },
+        onMouseEnter: () => {
+          window.clearTimeout(hoverCloseTimer.current)
+          hoverCloseTimer.current = 0
+        },
+        onMouseLeave: () => scheduleHoverClose(),
         // A bare letter opens its surface, as the keycaps say.
         onKeyDown: event => {
           if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) {

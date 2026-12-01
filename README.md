@@ -12,8 +12,8 @@ Monograph ships as desktop plugins and a colour skin that Hermes already knows h
 
 Compared to upstream [machina-exm/monograph](https://github.com/machina-exm/monograph), this fork adds:
 
-### 1. Direct global surface shortcuts (`src/plugin.js`, `src/css/14-surfaces.css`)
-Every entry in **Open a surface** is reachable directly from anywhere in the app without opening the menu first (bare letters still work while the menu is open):
+### 1. Direct global surface shortcuts & hoverable menu (`src/plugin.js`, `src/css/14-surfaces.css`)
+Hovering the **Open a surface** button reveals the panel automatically (clicking pins/toggles it), and every entry is reachable directly from anywhere in the app without opening the menu first (bare letters still work while the menu is open). **Home** (`⌃⇧H`) always opens in a fresh tab without replacing your active conversation:
 
 | Surface | macOS | Windows / Linux |
 |---|---|---|
@@ -61,7 +61,7 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 - **Minimal floating top pill (`#bb-group-pill`):** replaces the bulky native group header and multi-row member chips with a single centered pill matching `#bb-pill` (group photo / 2×2 Bloub cluster, group title, member count or live working/error status indicator).
 - **Right-hand Group Panel (`⌃⇧I` or click `#bb-group-pill`):** shares the exact inspector design of **Bot Panel** — centered 76 px group avatar with built-in customizer (**Bloubs 2×2 cluster**, **colour Badge**, or **uploaded 256×256 WebP photo**), inline click-to-rename title, **Members** cardlist with live status (click any member to insert `@member ` into the room composer), and **Settings** cardlist (**Pin to top** toggle, **Edit group & members**, **Stop round**, **Delete group**).
 - **Pin group chats to top:** pinned group chats appear right beside your lead bot in the top pinned strip (`#bb-pinned-bar`) with their 2×2 Bloub cluster or custom photo, keeping the rest of the bot roster intact below.
-- **Polished group workspace:** right-aligned user bubbles matching 1:1 Monograph chats, framed error/notice cards, and a flat hairline composer.
+- **1:1-grade group composer:** two-row Monograph composer with paperclip attach, a group-wide **Approval mode** chip (`Manual` / `Smart` / `Off`, applied across every member bot in one click), quick **`@` mention** picker (`@everyone` or individual bots), group-wide **Reasoning effort** selector, inline **Stop** button during active rounds, right-aligned user bubbles, and framed error/notice cards.
 
 ### 7. Performance & developer tooling
 - Eliminated idle DOM churn and forced synchronous layouts across `bloub-bots`, `bot-panel`, and `35-usage-limits.js` (memoized render signatures, cached SVG sizes and scroll containers, single `<style id="bp-styles">` injection outside React render, background query polling disabled).

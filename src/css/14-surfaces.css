@@ -20,7 +20,10 @@ button[data-tour="mg-surfaces"]:active { transform: scale(var(--mg-press-scale))
 .mg-surfaces-hit .codicon { font-size: 15px !important; }
 
 /* The menu: a title, then one row per surface with its letter on a keycap */
-[data-slot="dropdown-menu-content"].mg-surfaces-menu { width: 232px; padding: 4px !important; }
+[data-slot="dropdown-menu-content"].mg-surfaces-menu { position: relative; overflow: visible !important; width: 232px; padding: 4px !important; }
+[data-slot="dropdown-menu-content"].mg-surfaces-menu::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 12px;
+}
 .mg-surfaces-title { padding: 7px 8px 6px; font-size: 11.5px; font-weight: 500; color: var(--mg-text-3); }
 .mg-surface-row {
   display: flex !important; align-items: center !important; gap: 10px;

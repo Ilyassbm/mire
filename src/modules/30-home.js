@@ -1502,10 +1502,10 @@ MODULES.push({
       }
     })
 
-    // Surfaces menu: Home opens a new empty session.
+    // Surfaces menu: Home opens a new empty tab without replacing the active tab.
     const allowed = new Set((ctx.listActions?.() ?? []).map(action => action.id))
 
-    if (allowed.has('session.new') || typeof sdk.host?.newChat === 'function') {
+    if (allowed.has('session.newTab') || allowed.has('session.new') || typeof sdk.host?.newChat === 'function') {
       const row = {
         icon: 'home',
         key: 'home',
@@ -1515,6 +1515,18 @@ MODULES.push({
         // then the panel beside the chat (each module inserts by rank).
         rank: 0,
         run: () => {
+          if (allowed.has('session.newTab')) {
+            const tabRes = ctx.runAction('session.newTab')
+
+            if (tabRes && tabRes.ok !== false) {
+              return
+            }
+          }
+
+          if (SHARED.profiles?.openTab?.(homeLiveProfile())) {
+            return
+          }
+
           const result = allowed.has('session.new') ? ctx.runAction('session.new') : null
 
           if (!result || result.ok === false) {

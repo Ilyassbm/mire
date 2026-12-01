@@ -1122,11 +1122,325 @@ function getActiveGroupInfo() {
   }
 }
 
+const GROUP_APPROVAL_MODES = [
+  { id: 'manual', label: 'Manual', description: 'Ask before actions that require approval' },
+  { id: 'smart', label: 'Smart', description: 'Assess actions automatically and ask when needed' },
+  { id: 'off', label: 'Off', description: 'Run without approval prompts' }
+]
+const GROUP_EFFORT_MODES = [
+  { id: 'none', label: 'Off', short: 'Off' },
+  { id: 'low', label: 'Low', short: 'Low' },
+  { id: 'medium', label: 'Medium', short: 'Med' },
+  { id: 'high', label: 'High', short: 'High' },
+  { id: 'xhigh', label: 'Extra high', short: 'XHigh' },
+  { id: 'max', label: 'Max', short: 'Max' }
+]
+
+const groupControlState = new Map() // groupName -> { approval, effort, loadedAt, loading }
+let rcMenuEl = null
+let rcMenuAvs = []
+let rcMenuCleanup = null
+
+function closeRoomComposerMenu() {
+  rcMenuCleanup?.(); rcMenuCleanup = null
+  for (const av of rcMenuAvs) { try { av.destroy() } catch {} }
+  rcMenuAvs = []
+  rcMenuEl?.remove(); rcMenuEl = null
+}
+
+function toGatewayProfile(memberName) {
+  const raw = String(memberName || '').trim()
+  if (!raw || raw === 'default' || raw === 'default-hermes' || raw === 'hermes') return 'default'
+  return raw.includes('::') ? raw.slice(raw.lastIndexOf('::') + 2) : raw
+}
+
+function groupTargetProfiles(members) {
+  const out = [...new Set((members || []).map(m => toGatewayProfile(typeof m === 'string' ? m : m?.name)).filter(Boolean))]
+  return out.length ? out : ['default']
+}
+
+function normalizeApprovalVal(v) {
+  const s = String(v ?? '').trim().toLowerCase()
+  return GROUP_APPROVAL_MODES.some(m => m.id === s) ? s : 'manual'
+}
+
+function normalizeEffortVal(v) {
+  const s = String(v ?? '').trim().toLowerCase()
+  return GROUP_EFFORT_MODES.some(m => m.id === s) ? s : 'medium'
+}
+
+async function loadGroupControls(groupName, members, force = false) {
+  if (!groupName || typeof host.request !== 'function' || host.state.gateway?.get?.() !== 'open') return
+  const prev = groupControlState.get(groupName) || { approval: '', effort: '', loadedAt: 0, loading: false }
+  if (prev.loading || (!force && Date.now() - prev.loadedAt < 15000)) return
+  prev.loading = true
+  groupControlState.set(groupName, prev)
+  const profiles = groupTargetProfiles(members)
+  try {
+    const [appRes, effRes] = await Promise.all([
+      Promise.all(profiles.map(p => host.request('config.get', p === 'default' ? { key: 'approvals.mode' } : { key: 'approvals.mode', profile: p }, 12000).catch(() => null))),
+      Promise.all(profiles.map(p => host.request('config.get', p === 'default' ? { key: 'reasoning' } : { key: 'reasoning', profile: p }, 12000).catch(() => null)))
+    ])
+    const appVals = appRes.filter(Boolean).map(r => normalizeApprovalVal(r?.value))
+    const effVals = effRes.filter(Boolean).map(r => normalizeEffortVal(r?.value))
+    const uniqApp = [...new Set(appVals)]
+    const uniqEff = [...new Set(effVals)]
+    groupControlState.set(groupName, {
+      approval: uniqApp.length === 1 ? uniqApp[0] : (uniqApp.length > 1 ? 'mixed' : prev.approval || 'manual'),
+      effort: uniqEff.length === 1 ? uniqEff[0] : (uniqEff.length > 1 ? 'mixed' : prev.effort || 'medium'),
+      loadedAt: Date.now(),
+      loading: false
+    })
+    renderGroupComposer(getActiveGroupInfo())
+  } catch {
+    prev.loading = false
+  }
+}
+
+async function applyGroupApproval(groupName, members, mode) {
+  const profiles = groupTargetProfiles(members)
+  const cur = groupControlState.get(groupName) || { approval: mode, effort: 'medium', loadedAt: 0, loading: false }
+  groupControlState.set(groupName, { ...cur, approval: mode, loadedAt: Date.now() })
+  renderGroupComposer(getActiveGroupInfo())
+  const results = await Promise.allSettled(
+    profiles.map(p => host.request('config.set', p === 'default'
+      ? { key: 'approvals.mode', value: mode }
+      : { key: 'approvals.mode', value: mode, profile: p }, 15000))
+  )
+  const okCount = results.filter(r => r.status === 'fulfilled').length
+  const lbl = GROUP_APPROVAL_MODES.find(m => m.id === mode)?.label || mode
+  try {
+    host.notify({
+      kind: okCount === profiles.length ? 'success' : 'warning',
+      message: `Approval mode set to ${lbl} for ${okCount}/${profiles.length} bots`
+    })
+  } catch {}
+  void loadGroupControls(groupName, members, true)
+}
+
+async function applyGroupEffort(groupName, members, effort) {
+  const profiles = groupTargetProfiles(members)
+  const cur = groupControlState.get(groupName) || { approval: 'manual', effort, loadedAt: 0, loading: false }
+  groupControlState.set(groupName, { ...cur, effort, loadedAt: Date.now() })
+  renderGroupComposer(getActiveGroupInfo())
+  const results = await Promise.allSettled(
+    profiles.map(p => host.request('config.set', p === 'default'
+      ? { key: 'reasoning', value: effort, scope: 'global' }
+      : { key: 'reasoning', value: effort, profile: p, scope: 'global' }, 15000))
+  )
+  const okCount = results.filter(r => r.status === 'fulfilled').length
+  const lbl = GROUP_EFFORT_MODES.find(m => m.id === effort)?.label || effort
+  try {
+    host.notify({
+      kind: okCount === profiles.length ? 'success' : 'warning',
+      message: `Effort set to ${lbl} for ${okCount}/${profiles.length} bots`
+    })
+  } catch {}
+  void loadGroupControls(groupName, members, true)
+}
+
+function openRoomComposerMenu(kind, anchorEl, info) {
+  if (rcMenuEl && rcMenuEl.getAttribute('data-bb-kind') === kind) { closeRoomComposerMenu(); return }
+  closeRoomComposerMenu()
+  const menu = document.createElement('div')
+  menu.id = 'bb-rc-menu'
+  menu.setAttribute('data-bb-kind', kind)
+  menu.setAttribute('role', 'menu')
+  const st = groupControlState.get(info.name) || {}
+
+  if (kind === 'approval') {
+    const head = document.createElement('div'); head.className = 'bb-rc-menu-head'
+    head.textContent = `Approval mode · all ${info.members.length} bots`
+    menu.appendChild(head)
+    for (const entry of GROUP_APPROVAL_MODES) {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bb-rc-opt bb-rc-opt-desc'
+      btn.setAttribute('role', 'menuitem')
+      const col = document.createElement('span'); col.className = 'bb-rc-opt-col'
+      const b = document.createElement('b'); b.textContent = entry.label
+      const sm = document.createElement('small'); sm.textContent = entry.description
+      col.append(b, sm)
+      btn.appendChild(col)
+      if (st.approval === entry.id) {
+        const chk = document.createElement('i'); chk.className = 'codicon codicon-check'
+        btn.appendChild(chk)
+      }
+      btn.onclick = e => {
+        e.preventDefault(); e.stopPropagation()
+        closeRoomComposerMenu()
+        void applyGroupApproval(info.name, info.members, entry.id)
+      }
+      menu.appendChild(btn)
+    }
+  } else if (kind === 'effort') {
+    const head = document.createElement('div'); head.className = 'bb-rc-menu-head'
+    head.textContent = `Reasoning effort · all ${info.members.length} bots`
+    menu.appendChild(head)
+    for (const entry of GROUP_EFFORT_MODES) {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bb-rc-opt'
+      btn.setAttribute('role', 'menuitem')
+      const tx = document.createElement('span'); tx.textContent = entry.label
+      btn.appendChild(tx)
+      if (st.effort === entry.id) {
+        const chk = document.createElement('i'); chk.className = 'codicon codicon-check'
+        btn.appendChild(chk)
+      }
+      btn.onclick = e => {
+        e.preventDefault(); e.stopPropagation()
+        closeRoomComposerMenu()
+        void applyGroupEffort(info.name, info.members, entry.id)
+      }
+      menu.appendChild(btn)
+    }
+  } else if (kind === 'mention') {
+    const head = document.createElement('div'); head.className = 'bb-rc-menu-head'
+    head.textContent = 'Assign with @mention'
+    menu.appendChild(head)
+    const allBtn = document.createElement('button'); allBtn.type = 'button'; allBtn.className = 'bb-rc-opt'
+    allBtn.setAttribute('role', 'menuitem')
+    allBtn.innerHTML = '<span class="bb-rc-m-ic">@</span><span class="bb-rc-m-tx">everyone</span>'
+    allBtn.onclick = e => {
+      e.preventDefault(); e.stopPropagation()
+      closeRoomComposerMenu()
+      insertMentionIntoRoomComposer('everyone')
+    }
+    menu.appendChild(allBtn)
+    for (const m of info.members) {
+      const lk = m.look || getLook(m.name)
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bb-rc-opt'
+      btn.setAttribute('role', 'menuitem')
+      const ic = document.createElement('span'); ic.className = 'bb-rc-m-ic'
+      if (lk.image) {
+        const img = document.createElement('img'); img.className = 'bb-photo'; img.src = lk.image; img.alt = ''
+        img.style.width = '18px'; img.style.height = '18px'; ic.appendChild(img)
+      } else {
+        rcMenuAvs.push(mount(ic, { size: 18, shape: lk.shape, color: lk.color, paper: PAPER, mode: 'still' }))
+      }
+      const tx = document.createElement('span'); tx.className = 'bb-rc-m-tx'; tx.textContent = lk.title || m.label
+      btn.append(ic, tx)
+      btn.onclick = e => {
+        e.preventDefault(); e.stopPropagation()
+        closeRoomComposerMenu()
+        insertMentionIntoRoomComposer(m.name)
+      }
+      menu.appendChild(btn)
+    }
+  }
+
+  document.body.appendChild(menu)
+  rcMenuEl = menu
+  const ar = anchorEl.getBoundingClientRect()
+  const mr = menu.getBoundingClientRect()
+  const alignRight = kind === 'effort' || kind === 'mention'
+  const rawLeft = alignRight ? ar.right - mr.width : ar.left
+  const left = Math.max(8, Math.min(window.innerWidth - mr.width - 8, rawLeft))
+  const top = Math.max(8, ar.top - mr.height - 8)
+  menu.style.left = `${Math.round(left)}px`
+  menu.style.top = `${Math.round(top)}px`
+
+  const onDown = e => { if (!menu.contains(e.target) && !anchorEl.contains(e.target)) closeRoomComposerMenu() }
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); closeRoomComposerMenu() } }
+  window.addEventListener('pointerdown', onDown, true)
+  window.addEventListener('keydown', onKey, true)
+  rcMenuCleanup = () => {
+    window.removeEventListener('pointerdown', onDown, true)
+    window.removeEventListener('keydown', onKey, true)
+  }
+}
+
+function renderGroupComposer(info) {
+  if (!info?.workspace) { closeRoomComposerMenu(); return }
+  const surface = info.workspace.querySelector('[data-slot="room-composer-surface"]')
+  if (!surface) return
+  const grid = surface.querySelector(':scope > div:last-child')
+  if (!grid) return
+  __set(surface, 'data-bb-rc', '')
+
+  void loadGroupControls(info.name, info.members, false)
+  const st = groupControlState.get(info.name) || { approval: '', effort: '' }
+
+  let bar = grid.querySelector(':scope > .bb-rc-bar')
+  if (!bar) {
+    bar = document.createElement('div')
+    bar.className = 'bb-rc-bar'
+
+    const left = document.createElement('div')
+    left.className = 'bb-rc-left'
+
+    const appBtn = document.createElement('button')
+    appBtn.type = 'button'; appBtn.className = 'bb-rc-chip bb-rc-approval'
+    appBtn.innerHTML = '<i class="codicon codicon-shield" aria-hidden="true"></i><span class="bb-rc-lbl"></span>'
+    appBtn.onclick = e => {
+      e.preventDefault(); e.stopPropagation()
+      const liveInfo = getActiveGroupInfo()
+      if (liveInfo) openRoomComposerMenu('approval', appBtn, liveInfo)
+    }
+    left.appendChild(appBtn)
+
+    const right = document.createElement('div')
+    right.className = 'bb-rc-right'
+
+    const atBtn = document.createElement('button')
+    atBtn.type = 'button'; atBtn.className = 'bb-rc-chip bb-rc-at'
+    atBtn.textContent = '@'
+    atBtn.title = 'Assign with @mention'
+    atBtn.onclick = e => {
+      e.preventDefault(); e.stopPropagation()
+      const liveInfo = getActiveGroupInfo()
+      if (liveInfo) openRoomComposerMenu('mention', atBtn, liveInfo)
+    }
+
+    const effBtn = document.createElement('button')
+    effBtn.type = 'button'; effBtn.className = 'bb-rc-chip bb-rc-effort'
+    effBtn.innerHTML = '<span class="bb-rc-lbl"></span>'
+    effBtn.onclick = e => {
+      e.preventDefault(); e.stopPropagation()
+      const liveInfo = getActiveGroupInfo()
+      if (liveInfo) openRoomComposerMenu('effort', effBtn, liveInfo)
+    }
+
+    const stopBtn = document.createElement('button')
+    stopBtn.type = 'button'; stopBtn.className = 'bb-rc-chip bb-rc-stop'
+    stopBtn.innerHTML = '<i class="codicon codicon-debug-stop" aria-hidden="true"></i><span>Stop</span>'
+    stopBtn.title = 'Stop current group round'
+    stopBtn.onclick = e => {
+      e.preventDefault(); e.stopPropagation()
+      getActiveGroupInfo()?.triggerStop?.()
+    }
+
+    right.append(atBtn, effBtn, stopBtn)
+    bar.append(left, right)
+    grid.appendChild(bar)
+  }
+
+  const appBtn = bar.querySelector('.bb-rc-approval')
+  const appLbl = appBtn?.querySelector('.bb-rc-lbl')
+  const appMode = st.approval || 'manual'
+  const appText = appMode === 'mixed' ? 'Mixed' : (GROUP_APPROVAL_MODES.find(m => m.id === appMode)?.label || 'Manual')
+  if (appLbl && appLbl.textContent !== appText) appLbl.textContent = appText
+  if (appBtn) {
+    appBtn.setAttribute('data-bb-approval', appMode)
+    appBtn.title = `Group approval mode (${info.members.length} bots): ${appText}`
+  }
+
+  const effBtn = bar.querySelector('.bb-rc-effort')
+  const effLbl = effBtn?.querySelector('.bb-rc-lbl')
+  const effMode = st.effort || 'medium'
+  const effText = effMode === 'mixed' ? 'Mixed' : (GROUP_EFFORT_MODES.find(m => m.id === effMode)?.short || 'Med')
+  if (effLbl && effLbl.textContent !== effText) effLbl.textContent = effText
+  if (effBtn) {
+    effBtn.title = `Group reasoning effort (${info.members.length} bots): ${effText}`
+  }
+
+  const stopBtn = bar.querySelector('.bb-rc-stop')
+  if (stopBtn) stopBtn.hidden = !info.hasStop
+}
+
 let lastGroupPillKey = ''
 function renderGroupWorkspace() {
   const info = getActiveGroupInfo()
   let pill = document.getElementById('bb-group-pill')
   if (!info) {
+    closeRoomComposerMenu()
     if (pill) {
       for (const av of roomHeaderAvs.avs || []) { try { av.destroy() } catch {} }
       roomHeaderAvs = { sig: '', avs: [] }
@@ -1143,6 +1457,7 @@ function renderGroupWorkspace() {
     __set(header, 'data-bb-group-name', name)
   }
   __set(workspace, 'data-bb-group-workspace', '')
+  renderGroupComposer(info)
 
   const memberNames = members.map(m => m.name)
   const statusKind = workingCount > 0 ? 'working' : (failedCount > 0 ? 'failed' : 'idle')
@@ -1356,6 +1671,8 @@ export default {
       mo.disconnect(); rootMo.disconnect(); clearInterval(iv); unsubs.forEach(u => { try { u() } catch {} })
       heroGazeOff?.(); heroGazeOff = null
       closeGroupCustomizer()
+      closeRoomComposerMenu()
+      groupControlState.clear()
       for (const st of pinnedGroupStates.values()) { for (const av of st.avs || []) { try { av.destroy() } catch {} } }
       pinnedGroupStates.clear()
       for (const av of roomHeaderAvs.avs || []) { try { av.destroy() } catch {} }
@@ -1371,7 +1688,8 @@ export default {
       document.getElementById('bb-pinned-bar')?.remove()
       document.getElementById('bb-group-pill')?.remove()
       document.getElementById('bb-pill')?.remove(); document.getElementById('bb-mascot')?.remove(); document.getElementById('bb-hero')?.remove()
-      document.querySelectorAll('.bb-group-slot, .bb-group-pin').forEach(n => n.remove())
+      document.querySelectorAll('.bb-group-slot, .bb-group-pin, .bb-rc-bar').forEach(n => n.remove())
+      document.querySelectorAll('[data-bb-rc]').forEach(n => n.removeAttribute('data-bb-rc'))
       document.querySelectorAll('[data-bb-group-pinned-src]').forEach(n => n.removeAttribute('data-bb-group-pinned-src'))
       document.querySelectorAll('[data-bb-group-header]').forEach(n => n.removeAttribute('data-bb-group-header'))
       document.querySelectorAll('[data-bb-group-workspace]').forEach(n => n.removeAttribute('data-bb-group-workspace'))
