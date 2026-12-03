@@ -74,9 +74,11 @@ function applyConfig(current) {
   root.style.setProperty('--mg-greeting', JSON.stringify(greeting(current)))
   root.dataset.mgTools = toolsShown(current) ? 'shown' : 'hidden'
   root.dataset.mgThinking = thinkingMode(current)
-  // Stylesheets read these two; anything else in the config is its module's.
+  // Stylesheets read these; anything else in the config is its module's.
   root.dataset.mgMotion = current.motion === 'off' ? 'off' : 'on'
   root.dataset.mgDensity = current.density === 'compact' ? 'compact' : 'comfortable'
+  root.dataset.mgChat = current.chatStyle === 'editorial' ? 'editorial' : 'bubbles'
+  root.dataset.mgBotAccent = current.botAccent === 'off' ? 'off' : 'on'
 }
 
 function setConfig(patch) {
@@ -4113,6 +4115,8 @@ export default {
         delete root.dataset.mgThinking
         delete root.dataset.mgMotion
         delete root.dataset.mgDensity
+        delete root.dataset.mgChat
+        delete root.dataset.mgBotAccent
         root.style.removeProperty('--mg-greeting')
         root.style.removeProperty('--mg-lights-x')
         root.style.removeProperty('--mg-lights-y')

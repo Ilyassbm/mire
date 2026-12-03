@@ -3,7 +3,9 @@
 
 /* Reading measure. Thread and composer share one centred column instead of
    running the full width of the pane. */
-:root { --composer-width: 48rem !important; }
+:root { --composer-width: 46rem !important; }
+[data-slot="aui_thread-viewport"] { --conversation-turn-gap: 1.35rem; }
+:root[data-mg-density="compact"] [data-slot="aui_thread-viewport"] { --conversation-turn-gap: 0.95rem; }
 
 /* ── User turn ── */
 [data-role="user"] { align-items: flex-end !important; --dt-user-bubble: var(--mg-raised-2); }
@@ -11,14 +13,24 @@
   width: auto !important;
   max-width: min(78%, 36rem) !important;
   margin-left: auto !important;
-  padding: 8px 14px !important;
+  padding: 9px 14px !important;
   border: 0 !important;
-  border-radius: var(--mg-r-bubble) !important;
+  border-radius: 16px !important;
   background-color: var(--mg-raised-2) !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   color: var(--mg-text) !important;
+  line-height: 1.5;
+}
+:root[data-mg-bot-accent="on"] [data-role="user"] { --dt-user-bubble: var(--mg-bot-accent, var(--mg-raised-2)); }
+:root[data-mg-bot-accent="on"] [data-role="user"] .composer-human-message {
+  background-color: var(--mg-bot-accent, var(--mg-raised-2)) !important;
+  color: var(--mg-bot-accent-fg, var(--mg-text)) !important;
+}
+:root[data-mg-bot-accent="on"] [data-role="user"] .composer-human-message code {
+  background-color: color-mix(in srgb, var(--mg-bot-accent-fg, var(--mg-text)) 14%, transparent) !important;
+  color: inherit !important;
 }
 [data-role="user"][data-mf-dup="1"],
 [data-role="user"][data-mf-dup="1"] + div:not([data-role]) { display: none !important; }
@@ -35,16 +47,42 @@
 .mf-att-card:hover { border-color: var(--mg-hairline-bold); }
 .mf-att-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-/* ── Assistant turn: no surface of its own ── */
+/* ── Assistant turn: typography, reading measure & optional bubble mode ── */
 [data-role="assistant"] { background-color: transparent !important; box-shadow: none !important; }
+[data-role="assistant"] .aui-md {
+  max-width: 44rem;
+  color: #e6e6e6;
+  line-height: 1.58;
+}
+[data-role="assistant"] .aui-md :is(strong, b, h1, h2, h3, h4) { color: #f3f3f3; }
+[data-role="assistant"] .aui-md p + p { margin-top: 10px; }
+[data-role="assistant"] .aui-md li + li { margin-top: 5px; }
+[data-role="assistant"] .aui-md :is(h2, h3, h4) { margin-top: 1.15em; margin-bottom: 0.4em; letter-spacing: -0.012em; }
+:root[data-mg-chat="bubbles"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md {
+  width: fit-content;
+  max-width: min(100%, 42rem);
+  padding: 11px 15px;
+  border-radius: 16px;
+  background-color: var(--mg-raised);
+  border: 1px solid var(--mg-hairline);
+}
+:root[data-mg-chat="bubbles"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md:empty { display: none; }
+:root[data-mg-chat="bubbles"][data-mg-density="compact"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md {
+  padding: 9px 13px;
+  border-radius: 14px;
+}
 
 /* Inline code: a raised tag, no outline */
 [data-role="assistant"] .aui-md :not(pre) > code {
-  padding: 1px 4px !important;
+  padding: 1px 5px !important;
   border: 0 !important;
   border-radius: 5px !important;
   background-color: var(--mg-raised) !important;
   color: var(--mg-text) !important;
+  font-size: 0.88em !important;
+}
+:root[data-mg-chat="bubbles"] [data-role="assistant"] .aui-md :not(pre) > code {
+  background-color: var(--mg-raised-2) !important;
 }
 
 /* Code blocks sit in a well */
@@ -89,6 +127,7 @@
 #mf-live svg { flex-shrink: 0; overflow: visible; }
 #mf-live .mf-inf-base { fill: none; stroke: currentColor; stroke-opacity: .18; stroke-width: 1.6; }
 #mf-live .mf-inf-run { fill: none; stroke: var(--mg-text); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 22 78; animation: mf-inf 1.6s linear infinite; }
+:root[data-mg-bot-accent="on"] #mf-live .mf-inf-run { stroke: var(--mg-bot-accent-dot, var(--mg-text)); }
 :root[data-mg-motion="off"] #mf-live :is(.mf-inf-run, .mf-in) { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { #mf-live :is(.mf-inf-run, .mf-in) { animation: none !important; } }
 #mf-live[data-kind="error"] { color: var(--mg-text-2); }
@@ -123,15 +162,19 @@
   flex: none; width: 18px !important; height: 18px !important; border-radius: 0 !important; background: var(--mg-text) !important;
   -webkit-mask: var(--mg-loop) center / 18px 18px no-repeat; mask: var(--mg-loop) center / 18px 18px no-repeat;
 }
+:root[data-mg-bot-accent="on"] :is([data-slot="aui_turn-activity"][data-state="active"], [data-slot="aui_response-loading"]) > .dither {
+  background: var(--mg-bot-accent-dot, var(--mg-text)) !important;
+}
 :is([data-slot="aui_turn-activity"][data-state="active"], [data-slot="aui_response-loading"]) > .shimmer { flex: 0 1 auto !important; font-size: inherit !important; }
 :is([data-slot="aui_turn-activity"][data-state="active"], [data-slot="aui_response-loading"]) > .inline-flex:last-child { font-size: 10.5px !important; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--mg-text-3) !important; }
 /* Motion off or reduced: the loop, whole and still. */
 :root[data-mg-motion="off"] :is([data-slot="aui_turn-activity"][data-state="active"], [data-slot="aui_response-loading"]) { --mg-loop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round'%3E%3Cpath d='M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z' stroke-width='1.6' stroke-opacity='.55'/%3E%3C/svg%3E"); }
 @media (prefers-reduced-motion: reduce) { :is([data-slot="aui_turn-activity"][data-state="active"], [data-slot="aui_response-loading"]) { --mg-loop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-linecap='round'%3E%3Cpath d='M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z' stroke-width='1.6' stroke-opacity='.55'/%3E%3C/svg%3E"); } }
 
-/* ── Noise removed from the thread ── */
+/* ── Noise removed from the thread & quiet system notices ── */
 [data-slot="aui_changed-files"] { display: none !important; }
 [data-role="system"]:has(.tool-memory-legendary-glyph) { display: none !important; }
+[data-role="system"] { text-align: center; font-size: 12px; color: var(--mg-text-3); padding-block: 4px; }
 [data-slot="thread-timeline-ticks"] { display: none !important; }
 
 /* "Response stopped" becomes a small quiet tag, on the text's left edge (the

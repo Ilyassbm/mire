@@ -63,7 +63,13 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 - **Pin group chats to top:** pinned group chats appear right beside your lead bot in the top pinned strip (`#bb-pinned-bar`) with their 2×2 Bloub cluster or custom photo, keeping the rest of the bot roster intact below.
 - **1:1-grade group composer:** two-row Monograph composer with paperclip attach, a group-wide **Approval mode** chip (`Manual` / `Smart` / `Off`, applied across every member bot in one click), quick **`@` mention** picker (`@everyone` or individual bots), group-wide **Reasoning effort** selector, inline **Stop** button during active rounds, right-aligned user bubbles, and framed error/notice cards.
 
-### 7. Performance & developer tooling
+### 7. Chat readability, bubble mode & bot colour accent (`src/css/30-chat.css`, `src/css/addons/bots.css`, `src/modules/10-appearance.js`)
+- **Top scroll fade mask:** scrolling messages softly fade behind `#bb-pill` and `#bb-group-pill` instead of clipping abruptly.
+- **Bubbles vs Editorial (`Settings → Plugins → Monograph → Chat style`):** frame 1:1 assistant replies and group member replies in soft rounded bubbles (`Bubbles`, default), or switch back to prose directly on the canvas (`Editorial`) at any time (also available in the command palette via **Toggle chat style**).
+- **Bot colour accent (`Settings → Plugins → Monograph → Bot colour accent`):** tints your user message bubbles (with WCAG-computed readable ink, keeping neutral bots like white/gray on a clean dark bubble), active working indicator, and group chat speaker names in each bot's own Bloub colour (also toggleable via **Toggle bot colour accent**).
+- **Refined reading measure & rhythm:** 44 rem max prose width, softer `#e6e6e6` body ink with crisp `#f3f3f3` headings/bold, generous paragraph/list/turn spacing, bottom-aligned Bloub avatars in group chats, and centered muted system notices.
+
+### 8. Performance & developer tooling
 - Eliminated idle DOM churn and forced synchronous layouts across `bloub-bots`, `bot-panel`, and `35-usage-limits.js` (memoized render signatures, cached SVG sizes and scroll containers, single `<style id="bp-styles">` injection outside React render, background query polling disabled).
 - Added `npm run install-full` (`scripts/install-full.mjs`) to build the full add-on bundle (`bots` + `owner-rows`), syntax-check all three plugins, and hot-reload install them in-place into `~/.hermes/desktop-plugins/`.
 - Added unit tests in `test/profiles.test.mjs` and `test/usage-limits.test.mjs`.

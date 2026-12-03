@@ -489,6 +489,74 @@ function openPillMenu(anchorEl, currentProfile) {
   }
 }
 
+function parseColorRgb(color) {
+  const raw = String(color || '').trim()
+  let m = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (m) {
+    const h = m[1].length === 3 ? m[1].replace(/./g, c => c + c) : m[1]
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
+  }
+  m = raw.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i)
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])]
+  return null
+}
+function relLuminance([r, g, b]) {
+  const lin = c => {
+    const s = Math.max(0, Math.min(255, c)) / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+function mixRgb([r1, g1, b1], [r2, g2, b2], w1) {
+  const w2 = 1 - w1
+  return [Math.round(r1 * w1 + r2 * w2), Math.round(g1 * w1 + g2 * w2), Math.round(b1 * w1 + b2 * w2)]
+}
+function rgbHex([r, g, b]) {
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')
+}
+function clearBotAccent() {
+  const root = document.documentElement
+  root.style.removeProperty('--mg-bot-accent')
+  root.style.removeProperty('--mg-bot-accent-fg')
+  root.style.removeProperty('--mg-bot-accent-dot')
+}
+function syncBotAccent(color) {
+  const rgb = parseColorRgb(color)
+  if (!rgb) { clearBotAccent(); return }
+  const chroma = Math.max(...rgb) - Math.min(...rgb)
+  // Keep neutral/grayscale bots (e.g. Branco #f4f4f4) on Monograph's clean neutral bubble.
+  if (chroma < 26) { clearBotAccent(); return }
+  const fillRgb = mixRgb(rgb, [18, 18, 19], 0.78)
+  const fg = relLuminance(fillRgb) > 0.34 ? '#111112' : '#ffffff'
+  const root = document.documentElement
+  root.style.setProperty('--mg-bot-accent', rgbHex(fillRgb))
+  root.style.setProperty('--mg-bot-accent-fg', fg)
+  root.style.setProperty('--mg-bot-accent-dot', rgbHex(rgb))
+}
+function readableSpeakerColor(color) {
+  const rgb = parseColorRgb(color)
+  if (!rgb) return ''
+  if (Math.max(...rgb) - Math.min(...rgb) < 26) return ''
+  const lum = relLuminance(rgb)
+  const out = lum < 0.22 ? mixRgb(rgb, [240, 240, 242], 0.72) : rgb
+  return rgbHex(out)
+}
+function styleGroupMessages(workspace) {
+  if (!workspace) return
+  for (const row of workspace.querySelectorAll('[data-room-message="member"]')) {
+    const face = row.querySelector('svg[data-bot-face]')?.getAttribute('data-bot-face') || ''
+    const label = row.querySelector('.font-semibold, .font-medium')?.textContent?.trim() || ''
+    const key = face || label
+    if (!key) continue
+    const col = readableSpeakerColor(getLook(key).color)
+    if (col) {
+      if (row.style.getPropertyValue('--bb-speaker-color') !== col) row.style.setProperty('--bb-speaker-color', col)
+    } else if (row.style.getPropertyValue('--bb-speaker-color')) {
+      row.style.removeProperty('--bb-speaker-color')
+    }
+  }
+}
+
 let pillState = { av: null, img: null, sig: '' }
 let lastPillKey = ''
 function activeThread(existingParent = null) {
@@ -510,9 +578,10 @@ function renderPill() {
   const profile = String(host.state.focusedSessionProfile?.get?.() || host.state.profile?.get?.() || 'default').trim() || 'default'
   let pill = document.getElementById('bb-pill')
   const thread = activeThread(pill?.parentElement || null)
-  if (!thread) { closePillMenu(); pill?.remove(); pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''; return }
+  if (!thread) { clearBotAccent(); closePillMenu(); pill?.remove(); pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''; return }
   loadMeta()
   const lk = getLook(profile)
+  syncBotAccent(lk.color)
   const busy = Boolean(host.state.busy?.get?.())
   const pillMode = resolveBotMode(busy ? 'work' : '', `pill::${profile}`)
   const switchable = listSwitchableProfiles().length > 1
@@ -1458,6 +1527,7 @@ function renderGroupWorkspace() {
   }
   __set(workspace, 'data-bb-group-workspace', '')
   renderGroupComposer(info)
+  styleGroupMessages(workspace)
 
   const memberNames = members.map(m => m.name)
   const statusKind = workingCount > 0 ? 'working' : (failedCount > 0 ? 'failed' : 'idle')
@@ -1683,6 +1753,7 @@ export default {
       lastActiveMood.clear()
       doneUntil.clear()
       closePillMenu()
+      clearBotAccent()
       pillState.av?.destroy(); pillState = { av: null, img: null, sig: '' }; lastPillKey = ''
       heroState.av?.destroy(); heroState = { av: null, img: null, sig: '' }; heroListEl = null
       document.getElementById('bb-pinned-bar')?.remove()

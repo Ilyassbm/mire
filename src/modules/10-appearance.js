@@ -17,6 +17,8 @@ const AP_PICTURE_URI = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
 // this page owns. Pinned items and knowledge belong to other modules.
 const apDefaults = () => ({
   avatar: typeof DEFAULTS.avatar === 'string' ? DEFAULTS.avatar : '',
+  botAccent: DEFAULTS.botAccent === 'off' ? 'off' : 'on',
+  chatStyle: DEFAULTS.chatStyle === 'editorial' ? 'editorial' : 'bubbles',
   density: DEFAULTS.density === 'compact' ? 'compact' : 'comfortable',
   greeting: typeof DEFAULTS.greeting === 'string' ? DEFAULTS.greeting : '',
   motion: DEFAULTS.motion === 'off' ? 'off' : 'on',
@@ -34,6 +36,8 @@ const apText = (value, max) =>
 
 const apMotion = current => (current.motion === 'off' ? 'off' : 'on')
 const apDensity = current => (current.density === 'compact' ? 'compact' : 'comfortable')
+const apChatStyle = current => (current.chatStyle === 'editorial' ? 'editorial' : 'bubbles')
+const apBotAccent = current => (current.botAccent === 'off' ? 'off' : 'on')
 const apPicture = current => (typeof current.avatar === 'string' && AP_PICTURE_URI.test(current.avatar) ? current.avatar : '')
 const apInitial = current => Array.from(String(current.name ?? '').trim())[0]?.toLocaleUpperCase() ?? ''
 
@@ -424,6 +428,27 @@ function AppearancePage() {
             description: 'Compact tightens the space between turns, tool rows, paragraphs and sidebar rows. The composer and the top band keep their size.',
             id: 'monograph-density',
             title: 'Density'
+          }),
+          jsx(ApRow, {
+            action: jsx(ApChoice, {
+              label: 'Chat style',
+              onChange: id => setConfig({ chatStyle: id === 'editorial' ? 'editorial' : 'bubbles' }),
+              options: [
+                { id: 'bubbles', label: 'Bubbles' },
+                { id: 'editorial', label: 'Editorial' }
+              ],
+              value: apChatStyle(current)
+            }),
+            description: 'Bubbles frames assistant and group bot replies in soft rounded surfaces. Editorial keeps assistant prose directly on the canvas.',
+            id: 'monograph-chat-style',
+            title: 'Chat style'
+          }),
+          jsx(ApToggle, {
+            checked: apBotAccent(current) === 'on',
+            description: 'Tints your message bubbles, active status indicator, and group chat speaker names with the bot’s Bloub colour.',
+            id: 'monograph-bot-accent',
+            label: 'Bot colour accent',
+            onChange: on => setConfig({ botAccent: on ? 'on' : 'off' })
           })
         ]
       }),
@@ -488,6 +513,26 @@ MODULES.push({
         keywords: ['monograph', 'density', 'compact', 'comfortable', 'spacing'],
         label: 'Toggle density',
         run: () => setConfig({ density: apDensity(getConfig()) === 'compact' ? 'comfortable' : 'compact' })
+      })
+
+      add({
+        detail: () => apChatStyle(getConfig()),
+        detailVariant: 'state',
+        id: 'monograph-toggle-chat-style',
+        keepOpen: true,
+        keywords: ['monograph', 'chat', 'style', 'bubbles', 'editorial', 'messages'],
+        label: 'Toggle chat style',
+        run: () => setConfig({ chatStyle: apChatStyle(getConfig()) === 'bubbles' ? 'editorial' : 'bubbles' })
+      })
+
+      add({
+        detail: () => apBotAccent(getConfig()),
+        detailVariant: 'state',
+        id: 'monograph-toggle-bot-accent',
+        keepOpen: true,
+        keywords: ['monograph', 'bot', 'accent', 'color', 'colour', 'tint', 'bubble'],
+        label: 'Toggle bot colour accent',
+        run: () => setConfig({ botAccent: apBotAccent(getConfig()) === 'on' ? 'off' : 'on' })
       })
 
       // Hermes has no app action for a plugin's settings page, but it builds
