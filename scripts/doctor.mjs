@@ -100,7 +100,7 @@ const walk = (dir, keep, out = []) => {
 }
 
 // ── 1. Hooks we depend on, read from our own selectors ──────────────────────
-const OWN_PREFIX = /^(mf-|bb-|mg-|monograph)/
+const OWN_PREFIX = /^(mf-|bb-|mg-|mire|monograph)/
 const OWN_ATTR = /^data-(mf|bb|mg)-/
 const GENERIC_ATTR = new Set([
   'role', 'type', 'inert', 'aria-hidden', 'aria-checked', 'aria-selected', 'data-state', 'data-active'

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Monograph build. No dependencies.
+ * Mire build. No dependencies.
  *
  *   node build.mjs                 build dist/plugin.js with local config
  *   node build.mjs --release       build without config.local.json (shareable)
  *   node build.mjs --install       build, then write the plugin into Hermes
- *   node build.mjs --install-skin  also copy skin/monograph.yaml into Hermes
+ *   node build.mjs --install-skin  also copy skin/mire.yaml into Hermes
  *
  * Desktop plugins are one uncompiled file that cannot import siblings, so the
  * CSS modules are concatenated and inlined as a string.
@@ -291,14 +291,14 @@ console.log(`  mode: ${release ? 'release' : 'local'}${addons.length ? `, addons
 const home = process.env.HERMES_HOME || path.join(os.homedir(), '.hermes')
 
 if (args.has('--install') || args.has('--install-skin')) {
-  const target = path.join(home, 'desktop-plugins', 'monograph', 'plugin.js')
+  const target = path.join(home, 'desktop-plugins', 'mire', 'plugin.js')
   write(target, plugin)
   console.log(`installed plugin -> ${target}`)
 }
 
 if (args.has('--install-skin')) {
-  const target = path.join(home, 'skins', 'monograph.yaml')
-  write(target, read('skin', 'monograph.yaml'))
+  const target = path.join(home, 'skins', 'mire.yaml')
+  write(target, read('skin', 'mire.yaml'))
   console.log(`installed skin   -> ${target}`)
-  console.log('  reload it: hermes config set display.skin default && sleep 2 && hermes config set display.skin monograph')
+  console.log('  reload it: hermes config set display.skin default && sleep 2 && hermes config set display.skin mire')
 }

@@ -73,13 +73,13 @@
   /* Header height is Hermes' own: the native window buttons are centred on it. */
   --mg-header-h: 34px;
 
-  /* Motion */
-  --mg-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --mg-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Motion (Emil Kowalski craft curves: strong ease-out, snappy <= 200ms) */
+  --mg-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --mg-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --mg-ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
-  --mg-dur-1: 120ms;
-  --mg-dur-2: 200ms;
-  --mg-dur-3: 320ms;
+  --mg-dur-1: 110ms;
+  --mg-dur-2: 170ms;
+  --mg-dur-3: 260ms;
 }
 
 /* Light theme tokens (explicit Light or System when OS is light) */

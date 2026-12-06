@@ -60,9 +60,12 @@ form[data-clarify-batch][data-mg-cs-ready="1"] > [data-slot="clarify-inline"] > 
   cursor: pointer;
   white-space: nowrap;
   max-width: 180px;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
-.mg-cs-tab:hover { background: var(--mg-hover); color: var(--mg-text); }
+.mg-cs-tab:active { transform: scale(var(--mg-press-scale, 0.97)); }
+@media (hover: hover) and (pointer: fine) {
+  .mg-cs-tab:hover { background: var(--mg-hover); color: var(--mg-text); }
+}
 .mg-cs-tab[data-mg-cs-active="1"] {
   background: var(--mg-raised-2);
   border-color: var(--mg-hairline-bold);

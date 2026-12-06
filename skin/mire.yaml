@@ -1,5 +1,5 @@
-name: monograph
-description: Monograph — near-black graphite, soft gray text, monochrome. Layout ships in the monograph desktop plugin.
+name: mire
+description: Mire — near-black graphite, soft gray text, monochrome. Layout ships in the mire desktop plugin.
 
 colors:
   background: "#0c0c0d"
@@ -49,7 +49,7 @@ branding:
 
 tool_prefix: "┊"
 
-# Desktop-only. The layout CSS lives in the monograph desktop plugin (no 32 KiB
+# Desktop-only. The layout CSS lives in the mire desktop plugin (no 32 KiB
 # cap there). This only holds the first paint until that stylesheet lands, so
 # the app never flashes unstyled; it gives up after 1.5s if the plugin is off.
 customCSS: |

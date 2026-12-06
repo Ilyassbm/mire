@@ -6,7 +6,7 @@
 
 const WHATS_NEW_ITEMS = [
   ['Draft & Approval Cards', 'Bots present outgoing X posts, LinkedIn posts, emails, invoices, and messages as a horizontal carousel of review cards with inline Edit, Copy, Discard, and Post / Approve.'],
-  ['Generative UI & Reading Width', 'Interactive charts, tables, calculators, forms, and dashboards render in full column width. Adjust Narrow / Normal / Wide in Settings → Monograph.'],
+  ['Generative UI & Reading Width', 'Interactive charts, tables, calculators, forms, and dashboards render in full column width. Adjust Narrow / Normal / Wide in Settings → Mire.'],
   ['Profile Bloubs & Session Filter', 'Every session row shows its profile Bloub and display name, plus a one-click profile filter bar at the top of the Sessions sidebar.'],
   ['Group Chat Upgrades', 'Floating top pill, Group Panel, Pin to top with 2×2 Bloub clusters, 1:1 composer with group-wide Approval mode & Effort, plus live @mention autocomplete.'],
   ['Chat Readability & Bot Accent', 'Top scroll fade masks, Bubbles vs Editorial mode, and WCAG-safe bot colour accents on user bubbles and group speaker names.']
@@ -41,13 +41,13 @@ function openWhatsNew() {
   const modal = document.createElement('div')
   modal.id = 'mg-whats-new'
   modal.setAttribute('role', 'dialog')
-  modal.setAttribute('aria-label', "What's new in Monograph")
+  modal.setAttribute('aria-label', "What's new in Mire")
 
   const head = document.createElement('div')
   head.className = 'mg-wn-head'
   const title = document.createElement('div')
   title.className = 'mg-wn-title'
-  title.textContent = `What's new in Monograph · v${VERSION}`
+  title.textContent = `What's new in Mire · v${VERSION}`
   const closeBtn = document.createElement('button')
   closeBtn.type = 'button'
   closeBtn.className = 'mg-wn-close'
@@ -604,16 +604,16 @@ MODULES.push({
       }
 
       add({
-        id: 'monograph-export-markdown',
-        keywords: ['monograph', 'export', 'markdown', 'download', 'copy', 'thread', 'conversation'],
+        id: 'mire-export-markdown',
+        keywords: ['mire', 'monograph', 'export', 'markdown', 'download', 'copy', 'thread', 'conversation'],
         label: 'Export conversation as Markdown',
         run: exportActiveThreadMarkdown
       })
 
       add({
-        id: 'monograph-whats-new',
-        keywords: ['monograph', 'whats', 'new', 'changelog', 'updates', 'shortcuts', 'features'],
-        label: "What's new in Monograph",
+        id: 'mire-whats-new',
+        keywords: ['mire', 'monograph', 'whats', 'new', 'changelog', 'updates', 'shortcuts', 'features'],
+        label: "What's new in Mire",
         run: openWhatsNew
       })
     }

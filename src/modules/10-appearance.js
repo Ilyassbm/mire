@@ -279,7 +279,7 @@ function ApPictureRow() {
 function ApResetRow() {
   const [open, setOpen] = useState(false)
   const cancel = React.useRef(null)
-  const description = 'Name, picture, greeting, tool calls, thinking, density and motion go back to how Monograph ships.'
+  const description = 'Name, picture, greeting, tool calls, thinking, density and motion go back to how Mire ships.'
   const parts = sdk.Dialog && sdk.DialogTrigger && sdk.DialogContent && sdk.DialogTitle && sdk.Button
 
   const reset = () => {
@@ -304,7 +304,7 @@ function ApResetRow() {
             children: [
               jsxs(sdk.DialogHeader ?? 'div', {
                 children: [
-                  jsx(sdk.DialogTitle, { children: 'Reset Monograph to its defaults?' }),
+                  jsx(sdk.DialogTitle, { children: 'Reset Mire to its defaults?' }),
                   sdk.DialogDescription
                     ? jsx(sdk.DialogDescription, { children: 'This clears your name, picture and greeting, and turns tool calls, thinking, density and motion back to their defaults.' })
                     : null
@@ -444,7 +444,7 @@ function AppearancePage() {
               ],
               value: apTheme(current)
             }),
-            description: 'Switch Monograph between Dark, Light, and System appearance.',
+            description: 'Switch Mire between Dark, Light, and System appearance.',
             id: 'monograph-theme',
             title: 'Theme'
           }),
@@ -493,7 +493,7 @@ function AppearancePage() {
           jsx('h3', { className: 'mg-ap-heading', id: 'mg-ap-motion', children: 'Motion' }),
           jsx(ApToggle, {
             checked: apMotion(current) === 'on',
-            description: 'Fades and slides across Monograph. When the system is set to reduce motion, nothing moves, whatever this says.',
+            description: 'Fades and slides across Mire. When the system is set to reduce motion, nothing moves, whatever this says.',
             id: 'monograph-motion',
             label: 'Animations',
             onChange: on => setConfig({ motion: on ? 'on' : 'off' })
@@ -534,7 +534,7 @@ MODULES.push({
         detailVariant: 'state',
         id: 'monograph-toggle-motion',
         keepOpen: true,
-        keywords: ['monograph', 'motion', 'animation', 'reduce', 'on', 'off'],
+        keywords: ['mire', 'monograph', 'motion', 'animation', 'reduce', 'on', 'off'],
         label: 'Toggle motion',
         run: () => setConfig({ motion: apMotion(getConfig()) === 'on' ? 'off' : 'on' })
       })
@@ -544,7 +544,7 @@ MODULES.push({
         detailVariant: 'state',
         id: 'monograph-toggle-density',
         keepOpen: true,
-        keywords: ['monograph', 'density', 'compact', 'comfortable', 'spacing'],
+        keywords: ['mire', 'monograph', 'density', 'compact', 'comfortable', 'spacing'],
         label: 'Toggle density',
         run: () => setConfig({ density: apDensity(getConfig()) === 'compact' ? 'comfortable' : 'compact' })
       })
@@ -554,7 +554,7 @@ MODULES.push({
         detailVariant: 'state',
         id: 'monograph-toggle-chat-style',
         keepOpen: true,
-        keywords: ['monograph', 'chat', 'style', 'bubbles', 'editorial', 'messages'],
+        keywords: ['mire', 'monograph', 'chat', 'style', 'bubbles', 'editorial', 'messages'],
         label: 'Toggle chat style',
         run: () => setConfig({ chatStyle: apChatStyle(getConfig()) === 'bubbles' ? 'editorial' : 'bubbles' })
       })
@@ -564,7 +564,7 @@ MODULES.push({
         detailVariant: 'state',
         id: 'monograph-toggle-bot-accent',
         keepOpen: true,
-        keywords: ['monograph', 'bot', 'accent', 'color', 'colour', 'tint', 'bubble'],
+        keywords: ['mire', 'monograph', 'bot', 'accent', 'color', 'colour', 'tint', 'bubble'],
         label: 'Toggle bot colour accent',
         run: () => setConfig({ botAccent: apBotAccent(getConfig()) === 'on' ? 'off' : 'on' })
       })
@@ -574,7 +574,7 @@ MODULES.push({
         detailVariant: 'state',
         id: 'monograph-cycle-theme',
         keepOpen: true,
-        keywords: ['monograph', 'theme', 'dark', 'light', 'system', 'appearance'],
+        keywords: ['mire', 'monograph', 'theme', 'dark', 'light', 'system', 'appearance'],
         label: 'Cycle theme (Dark / Light / System)',
         run: () => {
           const cur = apTheme(getConfig())
@@ -588,9 +588,9 @@ MODULES.push({
       // the route for one.
       if (typeof sdk.pluginSettingsHref === 'function' && typeof sdk.host?.navigate === 'function') {
         add({
-          id: 'monograph-open-settings',
-          keywords: ['monograph', 'appearance', 'settings', 'name', 'picture', 'avatar', 'greeting', 'thinking', 'reasoning', 'density', 'motion'],
-          label: 'Open Monograph settings',
+          id: 'mire-open-settings',
+          keywords: ['mire', 'monograph', 'appearance', 'settings', 'name', 'picture', 'avatar', 'greeting', 'thinking', 'reasoning', 'density', 'motion'],
+          label: 'Open Mire settings',
           run: () => sdk.host.navigate(sdk.pluginSettingsHref(ID))
         })
       }

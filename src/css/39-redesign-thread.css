@@ -77,21 +77,23 @@
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: color var(--mg-dur-1) var(--mg-ease-out);
+  transition: color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
+.mg-appr-toggle:active { transform: scale(var(--mg-press-scale, 0.97)); }
 .mg-appr-toggle:hover { color: var(--mg-text-2); }
 .mg-appr-copy {
   height: 22px;
   padding: 0 8px;
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid var(--mg-hairline);
   background: transparent;
   color: var(--mg-text-3);
   font-family: var(--mg-font);
   font-size: 11px;
   cursor: pointer;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
+.mg-appr-copy:active { transform: scale(var(--mg-press-scale, 0.97)); }
 .mg-appr-copy:hover { background: var(--mg-hover); color: var(--mg-text); }
 
 /* Command well box */
@@ -227,7 +229,7 @@
 .mg-code-btn {
   height: 22px;
   padding: 0 8px;
-  border-radius: 9999px;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--mg-text-3);
@@ -235,8 +237,9 @@
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
+.mg-code-btn:active { transform: scale(var(--mg-press-scale, 0.97)); }
 .mg-code-btn:hover {
   background: var(--mg-hover);
   border-color: var(--mg-hairline);
@@ -484,8 +487,9 @@ html.light, :root[data-theme="light"] {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
+.mg-del-cap:active { transform: scale(var(--mg-press-scale, 0.97)); }
 .mg-del-cap:hover {
   background: var(--mg-raised-2);
   border-color: var(--mg-hairline-bold);

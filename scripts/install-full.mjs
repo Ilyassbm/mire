@@ -1,6 +1,6 @@
-// Build Monograph with its full add-ons (bots + owner-rows) in an isolated
+// Build Mire with its full add-ons (bots + owner-rows) in an isolated
 // temp directory so `config.local.json` is never polluted, syntax-check all
-// three plugins, and write them in-place into `~/.hermes/desktop-plugins/`
+// plugins, and write them in-place into `~/.hermes/desktop-plugins/`
 // (preserving inodes so Hermes Desktop hot-reloads cleanly).
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -9,8 +9,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const hermesPlugins = path.join(os.homedir(), '.hermes', 'desktop-plugins')
-const installMirror = path.join(os.homedir(), '.hermes', 'monograph-install', 'installed', 'desktop-plugins')
+const hermesHome = path.join(os.homedir(), '.hermes')
+const hermesPlugins = path.join(hermesHome, 'desktop-plugins')
+const installMirror = path.join(hermesHome, 'mire-install', 'installed', 'desktop-plugins')
 
 function copyInPlace(srcFile, dstFile) {
   fs.mkdirSync(path.dirname(dstFile), { recursive: true })
@@ -21,7 +22,7 @@ function checkSyntax(file) {
   execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' })
 }
 
-const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'monograph-full-'))
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'mire-full-'))
 
 try {
   for (const entry of ['build.mjs', 'package.json', 'src']) {
@@ -31,8 +32,16 @@ try {
   fs.writeFileSync(path.join(stage, 'config.local.json'), `${JSON.stringify({ addons: ['bots', 'owner-rows'] })}\n`)
   execFileSync(process.execPath, ['build.mjs'], { cwd: stage, stdio: 'inherit' })
 
+  // Remove legacy monograph plugin folder if migrating to Mire so Hermes never loads duplicates.
+  const legacyDir = path.join(hermesPlugins, 'monograph')
+
+  if (fs.existsSync(legacyDir)) {
+    fs.rmSync(legacyDir, { force: true, recursive: true })
+    console.log(`removed   legacy plugin -> ${legacyDir}`)
+  }
+
   const targets = [
-    { name: 'monograph', src: path.join(stage, 'dist', 'plugin.js') },
+    { name: 'mire', src: path.join(stage, 'dist', 'plugin.js') },
     { name: 'bloub-bots', src: path.join(root, 'extras', 'desktop-plugins', 'bloub-bots', 'plugin.js') },
     { name: 'bot-panel', src: path.join(root, 'extras', 'desktop-plugins', 'bot-panel', 'plugin.js') },
     { name: 'session-model-icons', src: path.join(root, 'extras', 'desktop-plugins', 'session-model-icons', 'plugin.js') }
@@ -53,6 +62,21 @@ try {
     const kb = (fs.statSync(dst).size / 1024).toFixed(1)
 
     console.log(`installed ${name} -> ${dst} (${kb} KB)`)
+  }
+
+  const skinSrc = path.join(root, 'skin', 'mire.yaml')
+  const skinDst = path.join(hermesHome, 'skins', 'mire.yaml')
+
+  if (fs.existsSync(skinSrc)) {
+    copyInPlace(skinSrc, skinDst)
+    console.log(`installed skin -> ${skinDst}`)
+
+    try {
+      execFileSync('hermes', ['config', 'set', 'display.skin', 'mire'], { stdio: ['ignore', 'ignore', 'ignore'] })
+      console.log('set       display.skin mire')
+    } catch {
+      // ignore if hermes CLI unavailable
+    }
   }
 
   const pySrc = path.join(root, 'extras', 'plugins', 'session-model-icons', 'dashboard', 'plugin_api.py')

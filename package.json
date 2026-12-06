@@ -1,9 +1,9 @@
 {
-  "name": "hermes-monograph",
+  "name": "hermes-mire",
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Flat, monochrome redesign of the Hermes desktop app",
+  "description": "Mire — flat, monochrome workspace redesign for the Hermes desktop app",
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs",

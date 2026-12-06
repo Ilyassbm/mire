@@ -21,7 +21,7 @@ command -v node > /dev/null 2>&1 || {
   exit 2
 }
 
-stage=$(mktemp -d "${TMPDIR:-/tmp}/monograph-release.XXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/mire-release.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 130' INT TERM
 
@@ -44,7 +44,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 const { MG_REPO: repo, MG_STAGE: stage } = process.env
-const files = { 'dist/plugin.js': path.join(stage, 'dist', 'plugin.js'), 'skin/monograph.yaml': path.join(stage, 'skin', 'monograph.yaml') }
+const files = { 'dist/plugin.js': path.join(stage, 'dist', 'plugin.js'), 'skin/mire.yaml': path.join(stage, 'skin', 'mire.yaml') }
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // [what, RegExp]

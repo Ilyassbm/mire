@@ -3,9 +3,10 @@
 const MP_FAVS_KEY = 'monograph.model-favs-v1'
 const TAB_PROFILE_STORAGE_KEY = 'monograph.tab-profiles-v1'
 
-// ── 2B: Mini-Bloub Tab Bar ──────────────────────────────────────────────────
+// ── 2B / T1: Mini-Bloub Tab Bar ─────────────────────────────────────────────
 const tabProfileCache = new Map() // paneId -> profile name
 const tabSessionProfileMap = new Map() // storedSessionId -> profile name
+const tabTitleProfileMap = new Map() // normalized title prefix -> profile name
 let tabSessionsLoadedAt = 0
 let tabSessionsInflight = false
 
@@ -124,6 +125,15 @@ async function refreshTabSessionMap() {
               tabSessionProfileMap.set(String(id), item.name)
             }
           }
+
+          const titleKey = String(s?.title || s?.preview || '')
+            .trim()
+            .toLowerCase()
+            .slice(0, 28)
+
+          if (titleKey && titleKey.length >= 4 && !tabTitleProfileMap.has(titleKey)) {
+            tabTitleProfileMap.set(titleKey, item.name)
+          }
         }
       } catch {
         // skip unreachable profile
@@ -188,14 +198,17 @@ function syncMiniBloubTabs() {
       }
     }
 
+    const tabTitle = String(tab.getAttribute('aria-label') || tab.textContent || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 28)
+
     const ownerProfile =
       (sid && tabSessionProfileMap.get(sid)) ||
       tabProfileCache.get(paneId) ||
-      (isActive ? activeProfile : '')
-
-    if (!ownerProfile) {
-      continue
-    }
+      (tabTitle.length >= 4 && tabTitleProfileMap.get(tabTitle)) ||
+      activeProfile ||
+      'default'
 
     const color = profileColorForTab(ownerProfile)
     const eye = bloubEyeColor(color)

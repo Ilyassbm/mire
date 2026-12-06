@@ -1,21 +1,21 @@
 #!/bin/sh
-# Monograph installer.
+# Mire installer.
 #
 #   ./install.sh               build a release and install the plugin and the skin
 #   ./install.sh --local       build with config.local.json (your defaults and add-ons)
 #   ./install.sh --no-skin     install the plugin only
-#   ./install.sh --full        the complete look: Monograph with its add-ons, the
+#   ./install.sh --full        the complete look: Mire with its add-ons, the
 #                              companion plugins in extras/ (bot mascots, bot
 #                              panel, model icons, live status, context ring,
 #                              image cards, live titles), and the settings
 #                              (skin on, tool calls hidden)
-#   ./install.sh --uninstall   put back what was there before Monograph
+#   ./install.sh --uninstall   put back what was there before Mire
 #   ./install.sh --help
 #
 # Installs into $HERMES_HOME (default ~/.hermes):
-#   desktop-plugins/monograph/plugin.js   the plugin (Hermes loads it on its own)
-#   skins/monograph.yaml                  the colours-only skin
-# and keeps its records in $HERMES_HOME/monograph-install/:
+#   desktop-plugins/mire/plugin.js        the plugin (Hermes loads it on its own)
+#   skins/mire.yaml                       the colours-only skin
+# and keeps its records in $HERMES_HOME/mire-install/:
 #   original/   each file as it was before the first install (or a note that
 #               there was none), which --uninstall puts back
 #   installed/  a copy of what was installed last, to tell later edits apart
@@ -28,7 +28,7 @@ set -eu
 
 repo=$(cd "$(dirname "$0")" && pwd)
 home=${HERMES_HOME:-$HOME/.hermes}
-state="$home/monograph-install"
+state="$home/mire-install"
 stamp=$(date +%Y%m%d-%H%M%S)
 
 mode=install
@@ -60,8 +60,8 @@ fail() {
 }
 
 # The files, as "relative path in the Hermes home".
-PLUGIN_REL=desktop-plugins/monograph/plugin.js
-SKIN_REL=skins/monograph.yaml
+PLUGIN_REL=desktop-plugins/mire/plugin.js
+SKIN_REL=skins/mire.yaml
 
 # ── Preflight ───────────────────────────────────────────────────────────────
 # A Hermes home holds config.yaml once Hermes has run, or the hermes-agent
@@ -78,7 +78,7 @@ if [ "$mode" = uninstall ]; then
     exit 0
   fi
 
-  say "Uninstalling Monograph from $home"
+  say "Uninstalling Mire from $home"
 
   # Every file this installer put in place (Monograph, skin, extras).
   rels=$( { [ -d "$state/installed" ] && (cd "$state/installed" && find . -type f | sed 's|^\./||'); printf '%s\n%s\n' "$PLUGIN_REL" "$SKIN_REL"; } | sort -u)
@@ -88,7 +88,7 @@ if [ "$mode" = uninstall ]; then
 
     # A file changed by hand since the install is kept, not lost.
     if [ -f "$dst" ] && [ -f "$state/installed/$rel" ] && ! cmp -s "$dst" "$state/installed/$rel"; then
-      keep="$home/monograph-uninstalled-$stamp/$rel"
+      keep="$home/mire-uninstalled-$stamp/$rel"
       mkdir -p "$(dirname "$keep")"
       cp -p "$dst" "$keep"
       say "  kept      $keep  (it had been changed since the install)"
@@ -97,7 +97,7 @@ if [ "$mode" = uninstall ]; then
     if [ -f "$state/original/$rel" ]; then
       mkdir -p "$(dirname "$dst")"
       cat "$state/original/$rel" > "$dst"
-      say "  restored  $dst  (the file from before Monograph)"
+      say "  restored  $dst  (the file from before Mire)"
     elif [ -f "$state/original/$rel.absent" ]; then
       if [ -e "$dst" ]; then
         rm -f "$dst"
@@ -106,7 +106,7 @@ if [ "$mode" = uninstall ]; then
         say "  absent    $dst  (already gone)"
       fi
     else
-      say "  untouched $dst  (Monograph never installed it)"
+      say "  untouched $dst  (Mire never installed it)"
     fi
   done
 
@@ -120,9 +120,9 @@ if [ "$mode" = uninstall ]; then
   rm -rf "$state"
   say "  removed   $state"
 
-  if grep -Eq '^[[:space:]]*skin:[[:space:]]*["'\'']?monograph["'\'']?[[:space:]]*$' "$home/config.yaml" 2>/dev/null; then
+  if grep -Eq '^[[:space:]]*skin:[[:space:]]*["'\'']?mire["'\'']?[[:space:]]*$' "$home/config.yaml" 2>/dev/null; then
     say ""
-    say "Your config still names the monograph skin, which is gone now. To pick another:"
+    say "Your config still names the mire skin, which is gone now. To pick another:"
     say "  hermes config set display.skin default"
   fi
 
@@ -135,12 +135,12 @@ command -v node > /dev/null 2>&1 || fail "node is not installed. It builds the p
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' ||
   fail "node $(node --version) is too old; Node 18 or later builds the plugin. Nothing was changed."
 
-[ -f "$repo/build.mjs" ] && [ -d "$repo/src" ] && [ -f "$repo/skin/monograph.yaml" ] ||
-  fail "this does not look like a Monograph checkout: $repo (no build.mjs, src/ or skin/). Nothing was changed."
+[ -f "$repo/build.mjs" ] && [ -d "$repo/src" ] && [ -f "$repo/skin/mire.yaml" ] ||
+  fail "this does not look like a Mire checkout: $repo (no build.mjs, src/ or skin/). Nothing was changed."
 
 # Build from a copy of the sources, so this checkout's own dist/ is neither
 # read nor replaced.
-stage=$(mktemp -d "${TMPDIR:-/tmp}/monograph-build.XXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/mire-build.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 130' INT TERM
 
@@ -238,7 +238,7 @@ install_file() {
 install_file "$stage/dist/plugin.js" "$PLUGIN_REL"
 
 if [ "$skin" = yes ]; then
-  install_file "$stage/skin/monograph.yaml" "$SKIN_REL"
+  install_file "$stage/skin/mire.yaml" "$SKIN_REL"
 fi
 
 if [ "$full" = yes ]; then
@@ -259,13 +259,13 @@ if [ "$full" = yes ]; then
     else
       hermes plugins install hermes-genui --enable < /dev/null > /dev/null 2>&1 && say "  installed generative-ui" || true
     fi
-    hermes config set display.skin monograph > /dev/null 2>&1 && say "  set       display.skin monograph"
+    hermes config set display.skin mire > /dev/null 2>&1 && say "  set       display.skin mire"
     hermes config set display.tool_progress false > /dev/null 2>&1 && say "  set       display.tool_progress false  (tool calls hidden)"
     say "  Restart Hermes once so the Python plugins load."
   else
     say "  hermes is not on PATH. Run these yourself, then restart Hermes:"
     say "    hermes plugins enable live-status && hermes plugins enable session-model-icons && hermes plugins enable live-retitle"
-    say "    hermes config set display.skin monograph && hermes config set display.tool_progress false"
+    say "    hermes config set display.skin mire && hermes config set display.tool_progress false"
   fi
 fi
 
@@ -283,7 +283,7 @@ case $code in
   1)
     say "Doctor: $(printf '%s\n' "$doctor" | head -1)"
     printf '%s\n' "$doctor" | sed -n '2,$p' | grep MISSING | sed 's/^ */  /'
-    say "  Monograph is installed. The parts that lean on a missing hook keep Hermes' own look until Monograph catches up with this Hermes."
+    say "  Mire is installed. The parts that lean on a missing hook keep Hermes' own look until Mire catches up with this Hermes."
     ;;
   *) say "Doctor: skipped. $(printf '%s\n' "$doctor" | head -1 | sed 's/^doctor: //')" ;;
 esac
@@ -292,8 +292,8 @@ esac
 say ""
 say "Done. A running Hermes picks the plugin up within a few seconds; otherwise at its next start."
 
-if [ "$skin" = yes ] && ! grep -Eq '^[[:space:]]*skin:[[:space:]]*["'\'']?monograph["'\'']?[[:space:]]*$' "$home/config.yaml" 2> /dev/null; then
-  say "Turn the colours on:   hermes config set display.skin monograph"
+if [ "$skin" = yes ] && ! grep -Eq '^[[:space:]]*skin:[[:space:]]*["'\'']?mire["'\'']?[[:space:]]*$' "$home/config.yaml" 2> /dev/null; then
+  say "Turn the colours on:   hermes config set display.skin mire"
 fi
 
 say "Undo:                  $repo/install.sh --uninstall"

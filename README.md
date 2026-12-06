@@ -1,14 +1,14 @@
-# Monograph
+# Mire
 
-> A flat, monochrome workspace redesign for the [Hermes](https://hermes-agent.nousresearch.com/docs) desktop app — featuring direct surface shortcuts, a multi-profile workflow, a redesigned Bot & Group Panel with custom avatars, live [Bloub](https://github.com/jeremy-prt/bloub) animations, interactive Draft & Approval Cards, Generative UI, and a compact hover/toggle Usage Limits popover.
+> A flat, monochrome workspace redesign for the [Hermes](https://hermes-agent.nousresearch.com/docs) desktop app — featuring direct surface shortcuts, a multi-profile workflow, a redesigned Bot & Group Panel with custom avatars, live [Bloub](https://github.com/jeremy-prt/bloub) animations, Focus Stepper clarifying questions, interactive Draft & Approval Cards, Generative UI, and a compact hover/toggle Usage Limits popover.
 
-Monograph ships as desktop plugins and a colour skin that Hermes already knows how to load. Nothing in Hermes itself is edited; remove the installed files and Hermes returns to its default look.
+Mire ships as desktop plugins and a colour skin that Hermes already knows how to load. Nothing in Hermes itself is edited; remove the installed files and Hermes returns to its default look.
 
-**Design rules:** opaque surfaces separated by hairlines, no blur, no shadows, grayscale chrome. Colour appears only on bot avatars, model/service logos, bot-tinted chat accents, and semantic quota/status indicators.
+**Design rules:** opaque surfaces separated by hairlines, no blur, no shadows, grayscale chrome, concentric radii, crisp `ease-out` motion (and 0 ms instant `⌘K` palette). Colour appears only on bot avatars, model/service logos, bot-tinted chat accents, and semantic quota/status indicators.
 
-![Monograph Home — Bloub bots, pinned group chat, Usage Limits popover](docs/preview-home.jpg)
+![Mire Home — Bloub bots, pinned group chat, Usage Limits popover](docs/preview-home.jpg)
 
-![Monograph Chat — Generative UI board, top scroll fade, and Bot Panel](docs/preview-genui.jpg)
+![Mire Chat — Generative UI board, top scroll fade, and Bot Panel](docs/preview-genui.jpg)
 
 ---
 
@@ -76,12 +76,12 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 
 ### 8. Clarify Stepper, Draft Cards & Workspace UI Redesigns (`src/modules/36-clarify-stepper.js`, `src/modules/37-redesign-thread.js`, `src/modules/38-draft-cards.js`, `src/modules/39-thread-ux.js`, `src/modules/40-redesign-chrome.js`, `extras/plugins/draft-cards/`)
 - **Clarify Focus Stepper (`src/modules/36-clarify-stepper.js`, `src/css/38-clarify.css`):** transforms Hermes' **Ask Clarifying Questions** batches into a single-step-at-a-time Monograph stepper card with a numbered pill bar (live `✓` completion badges in the bot's accent colour), keyboard badge highlighting, automatic advance on single-select answers, `←` / `Next →` / `Confirm ⏎` navigation, full compatibility with Hermes' native keyboard shortcuts, and a compact answered recap rail.
-- **Monograph Thread & Chrome Redesigns (`39-redesign-thread.css`, `52-redesign-chrome.css`, `37-redesign-thread.js`, `40-redesign-chrome.js`):**
+- **Mire Thread & Chrome Redesigns (`39-redesign-thread.css`, `52-redesign-chrome.css`, `37-redesign-thread.js`, `40-redesign-chrome.js`):**
   - **Tool Approval Cards:** Focus Card layout with collapsible command details, one-click copy, and a direct **Toujours** (*Always allow*) pill alongside Reject / Session / Run.
-  - **Mini-Bloub Tab Bar:** rounded pill tabs showing each conversation's owning bot Bloub, live working pulse, and amber waiting badge.
+  - **Linear Precision Tab Bar:** crisp 24 px inset tabs (`6px` radius) showing each conversation's owning bot micro-Bloub, live working pulse, and amber waiting badge.
   - **Code Blocks, Diffs & Markdown Tables:** Hairline Studio header with language pill, line count, **Wrap**, **Fold/Unfold**, **Copy**, and one-click **CSV / MD** export on tables.
   - **Artifacts, Composer Attachments, Thinking & Delegate:** dock attachment pills with extension badges, compact artifact cards, and collapsible 1-line Thinking/Delegate capsules expanding into 2-column sub-agent cards.
-  - **Model Picker & Floating Overlays:** provider logos aligned on the left of every model row, pinnable **★ Favorites** quick chips, and Monograph floating pills for `⌘F` Find Bar and notifications.
+  - **Instant `⌘K` Command Palette, Model Picker & Floating Overlays:** 0 ms instant Command Palette with unified 12 px shell (no input focus ring), provider logos aligned on the left of every model row, pinnable **★ Favorites** quick chips, and opaque Mire floating pills for `⌘F` Find Bar and notifications.
 - **Draft & Approval Cards:** when a bot drafts outgoing X/Twitter posts, LinkedIn posts, emails, invoices, actions, Slack messages, or DMs inside a fenced ```` ```drafts ```` JSON block, Monograph renders them as a **horizontal snap-scroll carousel of review cards** directly in the thread — with platform icon, author & `@handle`, live character count (`280` for X), inline **Edit**, one-click **Copy**, and **Discard** / **Post (or Send / Approve)** pill buttons tinted with the active bot's Bloub colour.
 - **Session profile filter bar:** one-click Bloub pills at the top of the Sessions sidebar to filter conversations by profile (`All`, `Branco`, `Preto`, `Dex`, etc.).
 - **Live `@mention` autocomplete in group chats:** typing `@` in a group composer opens a keyboard-navigable (`↑`/`↓`, `Enter`/`Tab`, `Esc`) Bloub member picker right above the input.
@@ -105,23 +105,23 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 ### Install (complete look)
 
 ```sh
-git clone https://github.com/Ilyassbm/monograph.git
-cd monograph
+git clone https://github.com/Ilyassbm/mire.git
+cd mire
 ./install.sh --full
 ```
 
-`--full` installs Monograph with its add-ons (`bots`, `owner-rows`), the companion plugins in `extras/` (`bloub-bots`, `bot-panel`, model icons, live status, context ring, etc.), enables the `monograph` skin, and hides tool calls. Restart Hermes once afterwards so the Python plugins load.
+`--full` installs Mire with its add-ons (`bots`, `owner-rows`), the companion plugins in `extras/` (`bloub-bots`, `bot-panel`, model icons, live status, context ring, etc.), enables the `mire` skin, and hides tool calls. Restart Hermes once afterwards so the Python plugins load.
 
-For subsequent updates while working on the repo, you can rebuild and hot-install `monograph`, `bloub-bots`, and `bot-panel` in one command:
+For subsequent updates while working on the repo, you can rebuild and hot-install `mire`, `bloub-bots`, and `bot-panel` in one command:
 
 ```sh
 npm run install-full
 ```
 
-Plain `./install.sh` installs Monograph alone without changing Hermes settings; enable the skin with:
+Plain `./install.sh` installs Mire alone without changing Hermes settings; enable the skin with:
 
 ```sh
-hermes config set display.skin monograph
+hermes config set display.skin mire
 ```
 
 ### Update & Uninstall
@@ -135,7 +135,7 @@ git pull
 ./install.sh --uninstall
 ```
 
-`install.sh` keeps backups of replaced files in `$HERMES_HOME/monograph-install/previous/` (and initial originals in `original/`). Uninstall restores originals cleanly.
+`install.sh` keeps backups of replaced files in `$HERMES_HOME/mire-install/previous/` (and initial originals in `original/`). Uninstall restores originals cleanly.
 
 ---
 
@@ -160,7 +160,7 @@ git pull
 | `src/css/NN-name.css` | Modular stylesheet joined in name order (`00-tokens.css` holds design tokens) |
 | `src/css/addons/` | Optional add-on stylesheets (`bots.css`, `owner-rows.css`) enabled by `--full` or `config.local.json` |
 | `extras/desktop-plugins/` | Companion desktop plugins including `bloub-bots` and `bot-panel` |
-| `skin/monograph.yaml` | Monochrome colour skin and first-paint veil |
+| `skin/mire.yaml` | Monochrome colour skin and first-paint veil |
 | `build.mjs` | Zero-dependency bundler producing `dist/plugin.js` |
 | `install.sh` | Release installer / uninstaller |
 | `scripts/` | `install-full.mjs`, `doctor.mjs`, `release-check.sh`, and dev probes |
