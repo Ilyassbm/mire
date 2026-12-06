@@ -173,3 +173,39 @@
   color: #e5a93c;
 }
 #mg-global-status[data-kind="waiting"] .mg-gs-dot { background: #e5a93c; }
+#mg-global-status-menu {
+  position: fixed;
+  top: calc(var(--mg-lights-y, 17px) + 18px);
+  right: 46px;
+  z-index: 9200;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 5px;
+  border-radius: var(--mg-r-card);
+  background: var(--mg-raised);
+  border: 1px solid var(--mg-hairline-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--mg-font);
+}
+#mg-global-status-menu .mg-gsm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--mg-r-button);
+  background: transparent;
+  color: var(--mg-text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+#mg-global-status-menu .mg-gsm-item:hover { background: var(--mg-hover); color: var(--mg-text); }
+#mg-global-status-menu .mg-gsm-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: #3ecf8e; }
+#mg-global-status-menu .mg-gsm-item[data-kind="waiting"] .mg-gsm-dot { background: #e5a93c; }
+#mg-global-status-menu .mg-gsm-tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mg-global-status-menu .mg-gsm-meta { flex: none; font-size: 11px; color: var(--mg-text-3); }

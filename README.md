@@ -6,6 +6,10 @@ Monograph ships as desktop plugins and a colour skin that Hermes already knows h
 
 **Design rules:** opaque surfaces separated by hairlines, no blur, no shadows, grayscale chrome. Colour appears only on bot avatars, model/service logos, bot-tinted chat accents, and semantic quota/status indicators.
 
+![Monograph Home — Bloub bots, pinned group chat, Usage Limits popover](docs/preview-home.jpg)
+
+![Monograph Chat — Generative UI board, top scroll fade, and Bot Panel](docs/preview-genui.jpg)
+
 ---
 
 ## Key features

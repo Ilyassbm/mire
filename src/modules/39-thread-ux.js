@@ -262,20 +262,116 @@ MODULES.push({
     statusPill.innerHTML = '<span class="mg-gs-dot" aria-hidden="true"></span><span class="mg-gs-tx"></span>'
     document.body.appendChild(statusPill)
 
-    let lastStatusTarget = null
+    let statusItems = []
+    let statusMenuCleanup = null
+
+    const closeStatusMenu = () => {
+      statusMenuCleanup?.()
+      statusMenuCleanup = null
+      document.getElementById('mg-global-status-menu')?.remove()
+    }
+
+    const collectStatusItems = () => {
+      const items = []
+      const seenKeys = new Set()
+
+      // Only real pending approval cards inside threads (never composer controls)
+      for (const card of document.querySelectorAll('[data-slot="tool-approval"], [data-slot="tool-approval-card"]')) {
+        if (card.closest('form, [data-slot="room-composer-surface"]')) {
+          continue
+        }
+
+        if (!card.querySelector('button:not(:disabled)')) {
+          continue
+        }
+
+        const thread = card.closest('[data-slot="thread"]')
+        const key = `wait:${items.length}`
+
+        seenKeys.add(key)
+        items.push({
+          focus: () => {
+            if (!card.offsetParent && thread) {
+              const targetAttr = thread.closest('[data-composer-target]')?.getAttribute('data-composer-target') || ''
+              const sid = targetAttr.startsWith('tile:') ? targetAttr.slice(5) : ''
+
+              if (sid && typeof sdk.host?.openSession === 'function') {
+                void sdk.host.openSession(sid).catch(() => {})
+              }
+            }
+
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          },
+          kind: 'waiting',
+          label: 'Approval needed',
+          meta: 'Review'
+        })
+      }
+
+      // Active bots in roster (including hidden hero source)
+      for (const row of document.querySelectorAll('[data-roster-key]')) {
+        if (!row.querySelector('[data-hb-mood="work"], [data-hb-mood="think"], [role="status"][aria-label="Session running"]')) {
+          continue
+        }
+
+        const rk = row.getAttribute('data-roster-key') || ''
+        const isHero = row.hasAttribute('data-bb-hero-src')
+        const name = (isHero ? document.querySelector('#bb-hero .bb-hero-name')?.textContent : row.querySelector('.truncate.font-medium')?.textContent)?.trim() || rk.split('::').pop() || 'Bot'
+        const key = `bot:${rk || name}`
+
+        if (seenKeys.has(key)) {
+          continue
+        }
+
+        seenKeys.add(key)
+        items.push({
+          focus: () => {
+            const target = isHero ? document.getElementById('bb-hero') || row : row
+
+            target.click()
+          },
+          kind: 'working',
+          label: name,
+          meta: 'Working'
+        })
+      }
+
+      // Active sessions in Sessions sidebar
+      for (const row of document.querySelectorAll('[data-slot="sidebar"] .row-hover[data-working="true"]')) {
+        const sid = row.querySelector('[data-mf-sid]')?.getAttribute('data-mf-sid') || ''
+        const title = row.querySelector('.hover-marquee-inner')?.textContent?.trim() || 'Active session'
+        const key = `sess:${sid || title}`
+
+        if (seenKeys.has(key)) {
+          continue
+        }
+
+        seenKeys.add(key)
+        items.push({
+          focus: () => {
+            if (sid && typeof sdk.host?.openSession === 'function') {
+              void sdk.host.openSession(sid).catch(() => row.click())
+            } else {
+              row.click()
+            }
+          },
+          kind: 'working',
+          label: title,
+          meta: 'Working'
+        })
+      }
+
+      return items
+    }
 
     const updateGlobalStatus = () => {
-      const approvals = [...document.querySelectorAll('[data-slot^="tool-approval"]')].filter(el => el.offsetParent)
-      const workingBots = [...document.querySelectorAll('[data-roster-key]')].filter(row =>
-        Boolean(row.querySelector('[data-hb-mood="work"], [data-hb-mood="think"], [role="status"][aria-label="Session running"]'))
-      )
-      const workingSessions = [...document.querySelectorAll('[data-slot="sidebar"] [data-working="true"]')]
-      const waitCount = approvals.length
-      const workCount = Math.max(workingBots.length, workingSessions.length)
+      statusItems = collectStatusItems()
+      const waitCount = statusItems.filter(i => i.kind === 'waiting').length
+      const workCount = statusItems.filter(i => i.kind === 'working').length
 
       if (!waitCount && !workCount) {
         statusPill.hidden = true
-        lastStatusTarget = null
+        closeStatusMenu()
         return
       }
 
@@ -297,20 +393,77 @@ MODULES.push({
       }
 
       statusPill.dataset.kind = waitCount ? 'waiting' : 'working'
-      statusPill.title = waitCount ? 'Jump to pending approval' : 'Jump to active bot or session'
+      statusPill.title = statusItems.length === 1 ? `Jump to ${statusItems[0].label}` : 'Show active bots & approvals'
       statusPill.hidden = false
-      lastStatusTarget = approvals[0] || workingBots[0] || workingSessions[0] || null
     }
 
-    statusPill.onclick = () => {
-      if (!lastStatusTarget || !lastStatusTarget.isConnected) {
+    statusPill.onclick = event => {
+      event.preventDefault()
+      event.stopPropagation()
+
+      if (document.getElementById('mg-global-status-menu')) {
+        closeStatusMenu()
         return
       }
 
-      if (lastStatusTarget.matches?.('[data-slot^="tool-approval"]')) {
-        lastStatusTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      } else {
-        lastStatusTarget.click?.()
+      updateGlobalStatus()
+
+      if (!statusItems.length) {
+        return
+      }
+
+      if (statusItems.length === 1) {
+        statusItems[0].focus()
+        return
+      }
+
+      const menu = document.createElement('div')
+      menu.id = 'mg-global-status-menu'
+      menu.setAttribute('role', 'menu')
+
+      for (const item of statusItems) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'mg-gsm-item'
+        b.dataset.kind = item.kind
+        b.setAttribute('role', 'menuitem')
+
+        const dot = document.createElement('span')
+        dot.className = 'mg-gsm-dot'
+        const tx = document.createElement('span')
+        tx.className = 'mg-gsm-tx'
+        tx.textContent = item.label
+        const meta = document.createElement('span')
+        meta.className = 'mg-gsm-meta'
+        meta.textContent = item.meta
+        b.append(dot, tx, meta)
+        b.onclick = e => {
+          e.preventDefault()
+          e.stopPropagation()
+          closeStatusMenu()
+          item.focus()
+        }
+        menu.appendChild(b)
+      }
+
+      document.body.appendChild(menu)
+
+      const onDown = e => {
+        if (!menu.contains(e.target) && !statusPill.contains(e.target)) {
+          closeStatusMenu()
+        }
+      }
+      const onKey = e => {
+        if (e.key === 'Escape') {
+          closeStatusMenu()
+        }
+      }
+
+      window.addEventListener('pointerdown', onDown, true)
+      window.addEventListener('keydown', onKey, true)
+      statusMenuCleanup = () => {
+        window.removeEventListener('pointerdown', onDown, true)
+        window.removeEventListener('keydown', onKey, true)
       }
     }
 
@@ -341,6 +494,7 @@ MODULES.push({
         window.cancelAnimationFrame(raf)
       }
 
+      closeStatusMenu()
       btn.remove()
       statusPill.remove()
       closeWhatsNew()
