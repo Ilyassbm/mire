@@ -51,8 +51,8 @@
   gap: 6px !important;
   align-items: center !important;
 }
-/* Hide Hermes' generic neutral dot once our micro-Bloub is mounted */
-[data-zone-tabstrip] [data-tree-tab][data-mg-tab-bloub="1"] .pane-tab-content > span:not(.mg-tab-bloub):not(.mg-tab-badge) > span.rounded-full {
+/* Hide Hermes' generic neutral dot wrapper once our micro-Bloub is mounted */
+[data-zone-tabstrip] [data-tree-tab][data-mg-tab-bloub="1"] [data-mg-tab-native-dot="1"] {
   display: none !important;
 }
 
@@ -294,6 +294,132 @@
   width: 13px;
   height: 13px;
   flex: none;
+}
+
+/* ═════════════════════════════════════════════════════════════
+   6A · INLINE COMPOSER MODEL MENU (model-catalog-menu.tsx)
+   Concentric 12px shell, clean search bar (no focus ring),
+   compact Favoris chips with provider logos on left, 8px rows.
+   ═════════════════════════════════════════════════════════════ */
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] {
+  border-radius: 12px !important;
+  padding: 0 !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  overflow: hidden !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-search="1"] {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  height: 38px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mg-hairline) !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-search="1"]::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex: none;
+  background: var(--mg-text-3);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-search="1"] input {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 12.5px !important;
+  color: var(--mg-text) !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-slot="dropdown-menu-separator"] {
+  background: var(--mg-hairline) !important;
+  margin: 4px 0 !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-list="1"] {
+  padding: 4px 6px 6px !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-slot="dropdown-menu-label"] {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: var(--mg-text-3) !important;
+  padding: 7px 8px 3px !important;
+}
+/* Favorites group rendered as compact 6px quick-pick chips with logo on left */
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-favs="1"] {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  padding: 4px 6px 8px !important;
+  margin-bottom: 4px !important;
+  border-bottom: 1px solid var(--mg-hairline) !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-favs="1"] > [data-slot="dropdown-menu-label"] {
+  flex: 1 0 100% !important;
+  padding: 3px 2px 2px !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-favs="1"] [data-slot="dropdown-menu-sub-trigger"] {
+  flex: 0 1 auto !important;
+  max-width: 100% !important;
+  height: 26px !important;
+  padding: 0 8px 0 6px !important;
+  border-radius: 6px !important;
+  background: var(--mg-surface) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  font-size: 11.5px !important;
+  gap: 6px !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-favs="1"] [data-slot="dropdown-menu-sub-trigger"]:is(:hover, [data-highlighted]) {
+  background: var(--mg-raised-2) !important;
+  border-color: var(--mg-hairline-bold) !important;
+}
+/* Standard model rows: 8px concentric radius, logo in micro-tile on left */
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-slot="dropdown-menu-sub-trigger"] {
+  border-radius: 8px !important;
+  min-height: 30px !important;
+  padding: 4px 8px !important;
+  gap: 8px !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-slot="dropdown-menu-sub-trigger"]:active {
+  transform: scale(0.985);
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-slot="model-menu-row-icon"] {
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 5px !important;
+  background: var(--mg-surface) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  flex: none !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-slot="model-menu-row-icon"] .mg-logo {
+  width: 12px !important;
+  height: 12px !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-current="1"] {
+  background: color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 12%, var(--mg-raised)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 40%, var(--mg-hairline-strong)) !important;
+  color: var(--mg-text) !important;
+}
+/* Footer actions (Actualiser / Ajouter / Modifier) */
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-foot="1"] {
+  padding: 4px 6px 6px !important;
+  background: var(--mg-well) !important;
+  border-top: 1px solid var(--mg-hairline) !important;
+}
+[data-slot="dropdown-menu-content"][data-mg-model-menu="1"] [data-mg-mm-foot="1"] [data-slot="dropdown-menu-item"] {
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  color: var(--mg-text-2) !important;
 }
 
 /* ═════════════════════════════════════════════════════════════

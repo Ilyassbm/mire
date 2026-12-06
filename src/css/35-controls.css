@@ -52,7 +52,14 @@ html :is(button, a[href], input, textarea, select, [role="switch"], [role="tab"]
    box and on the row under the pointer, for a reader who never left the
    mouse. None of them is a Tab stop, and a row already has its cue: the fill
    of the highlighted row. */
-html :is([role="menu"], [role="listbox"], [role="dialog"], [role^="menuitem"], [role="option"]):focus-visible { outline: none !important; }
+html :is(
+  [role="menu"], [role="listbox"], [role="dialog"], [role^="menuitem"], [role="option"],
+  [data-slot="command-input"],
+  [data-slot="command-input-wrapper"] input,
+  [data-slot="dropdown-menu-content"] input,
+  [role="dialog"] input,
+  [role="search"] input
+):focus-visible { outline: none !important; outline-offset: 0 !important; box-shadow: none !important; }
 /* Sidebar rows sit in clipping lists: the outline goes inside the row. */
 html [data-slot="sidebar"] :is(button, a[href], input, [tabindex]):focus-visible { outline-offset: -2px !important; }
 .desktop-input-chrome:is(:focus, :focus-within) { border-color: var(--mg-text-2) !important; }

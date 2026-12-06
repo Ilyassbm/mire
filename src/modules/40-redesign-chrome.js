@@ -53,7 +53,7 @@ function extractSessionIdFromPane(paneId) {
     return ''
   }
 
-  const m = raw.match(/^(?:session|chat|thread):(.+)$/i)
+  const m = raw.match(/^(?:session-tile|session|chat|thread):(.+)$/i)
 
   return m ? m[1].trim() : ''
 }
@@ -162,9 +162,9 @@ function waitingCountsBySession() {
 }
 
 function syncMiniBloubTabs() {
-  const strip = document.querySelector('[data-zone-tabstrip]')
+  const strips = document.querySelectorAll('[data-zone-tabstrip]')
 
-  if (!strip) {
+  if (!strips.length) {
     return
   }
 
@@ -174,87 +174,101 @@ function syncMiniBloubTabs() {
   const busyMap = sdk.host?.state?.busyBySession?.get?.()
   const waitCounts = waitingCountsBySession()
 
-  for (const tab of strip.querySelectorAll('[data-tree-tab]')) {
-    const paneId = tab.getAttribute('data-tree-tab') || ''
+  for (const strip of strips) {
+    for (const tab of strip.querySelectorAll('[data-tree-tab]')) {
+      const paneId = tab.getAttribute('data-tree-tab') || ''
 
-    if (!paneId || isNonBotTab(paneId)) {
-      tab.querySelector('.mg-tab-bloub')?.remove()
-      tab.querySelector('.mg-tab-badge')?.remove()
-      delete tab.dataset.mgTabBloub
-      continue
-    }
-
-    const isActive = tab.getAttribute('data-active') === 'true' || tab.getAttribute('aria-selected') === 'true'
-    const sid = extractSessionIdFromPane(paneId)
-
-    if (isActive && activeProfile) {
-      if (tabProfileCache.get(paneId) !== activeProfile) {
-        tabProfileCache.set(paneId, activeProfile)
-        saveTabProfileCache()
+      if (!paneId || isNonBotTab(paneId)) {
+        tab.querySelector('.mg-tab-bloub')?.remove()
+        tab.querySelector('.mg-tab-badge')?.remove()
+        delete tab.dataset.mgTabBloub
+        continue
       }
 
-      if (activeStoredId) {
-        tabSessionProfileMap.set(activeStoredId, activeProfile)
-      }
-    }
+      const isActive = tab.getAttribute('data-active') === 'true' || tab.getAttribute('aria-selected') === 'true'
+      const sid = extractSessionIdFromPane(paneId)
 
-    const tabTitle = String(tab.getAttribute('aria-label') || tab.textContent || '')
-      .trim()
-      .toLowerCase()
-      .slice(0, 28)
+      if (isActive && activeProfile) {
+        if (tabProfileCache.get(paneId) !== activeProfile) {
+          tabProfileCache.set(paneId, activeProfile)
+          saveTabProfileCache()
+        }
 
-    const ownerProfile =
-      (sid && tabSessionProfileMap.get(sid)) ||
-      tabProfileCache.get(paneId) ||
-      (tabTitle.length >= 4 && tabTitleProfileMap.get(tabTitle)) ||
-      activeProfile ||
-      'default'
-
-    const color = profileColorForTab(ownerProfile)
-    const eye = bloubEyeColor(color)
-    const content = tab.querySelector('.pane-tab-content')
-
-    if (!content) {
-      continue
-    }
-
-    const isBusy = Boolean(
-      (sid && busyMap && (busyMap[sid] || busyMap.get?.(sid))) ||
-      (isActive && sdk.host?.state?.busy?.get?.())
-    )
-    const waitCount = (sid && waitCounts.get(sid)) || (isActive && activeStoredId ? waitCounts.get(activeStoredId) : 0) || 0
-
-    let bloub = content.querySelector(':scope > .mg-tab-bloub')
-
-    if (!bloub) {
-      bloub = document.createElement('span')
-      bloub.className = 'mg-tab-bloub'
-      bloub.setAttribute('aria-hidden', 'true')
-      content.appendChild(bloub)
-    }
-
-    tab.dataset.mgTabBloub = '1'
-    bloub.style.setProperty('--mg-tab-color', color)
-    bloub.style.setProperty('--mg-tab-eye', eye)
-    bloub.dataset.mgTabBusy = isBusy ? '1' : '0'
-    bloub.title = ownerProfile
-
-    let badge = content.querySelector(':scope > .mg-tab-badge')
-
-    if (waitCount > 0) {
-      if (!badge) {
-        badge = document.createElement('span')
-        badge.className = 'mg-tab-badge'
-        content.appendChild(badge)
+        if (activeStoredId) {
+          tabSessionProfileMap.set(activeStoredId, activeProfile)
+        }
       }
 
-      const txt = String(waitCount)
+      const tabTitle = String(tab.getAttribute('aria-label') || tab.textContent || '')
+        .trim()
+        .toLowerCase()
+        .slice(0, 28)
 
-      if (badge.textContent !== txt) {
-        badge.textContent = txt
+      const ownerProfile =
+        (sid && tabSessionProfileMap.get(sid)) ||
+        tabProfileCache.get(paneId) ||
+        (tabTitle.length >= 4 && tabTitleProfileMap.get(tabTitle)) ||
+        activeProfile ||
+        'default'
+
+      const color = profileColorForTab(ownerProfile)
+      const eye = bloubEyeColor(color)
+      const content = tab.querySelector('.pane-tab-content')
+
+      if (!content) {
+        continue
       }
-    } else if (badge) {
-      badge.remove()
+
+      // Hide Hermes' native SessionStatusDot wrapper cleanly so there's no double indicator or dead gap
+      for (const child of content.children) {
+        if (child.classList.contains('mg-tab-bloub') || child.classList.contains('mg-tab-badge')) {
+          continue
+        }
+
+        if (child.tagName === 'SPAN' && child.querySelector('span.rounded-full') && child !== content.lastElementChild) {
+          child.dataset.mgTabNativeDot = '1'
+        }
+      }
+
+      const isBusy = Boolean(
+        (sid && busyMap && (busyMap[sid] || busyMap.get?.(sid))) ||
+        (isActive && sdk.host?.state?.busy?.get?.())
+      )
+      const waitCount =
+        (sid && waitCounts.get(sid)) || (isActive && activeStoredId ? waitCounts.get(activeStoredId) : 0) || 0
+
+      let bloub = content.querySelector(':scope > .mg-tab-bloub')
+
+      if (!bloub) {
+        bloub = document.createElement('span')
+        bloub.className = 'mg-tab-bloub'
+        bloub.setAttribute('aria-hidden', 'true')
+        content.appendChild(bloub)
+      }
+
+      tab.dataset.mgTabBloub = '1'
+      bloub.style.setProperty('--mg-tab-color', color)
+      bloub.style.setProperty('--mg-tab-eye', eye)
+      bloub.dataset.mgTabBusy = isBusy ? '1' : '0'
+      bloub.title = ownerProfile
+
+      let badge = content.querySelector(':scope > .mg-tab-badge')
+
+      if (waitCount > 0) {
+        if (!badge) {
+          badge = document.createElement('span')
+          badge.className = 'mg-tab-badge'
+          content.appendChild(badge)
+        }
+
+        const txt = String(waitCount)
+
+        if (badge.textContent !== txt) {
+          badge.textContent = txt
+        }
+      } else if (badge) {
+        badge.remove()
+      }
     }
   }
 }
@@ -448,6 +462,56 @@ function syncModelPickerDialog() {
   }
 }
 
+// ── 6A (inline): Composer Model Menu Dropdown (model-catalog-menu.tsx) ──────
+function syncInlineModelMenu() {
+  for (const menu of document.querySelectorAll('[data-slot="dropdown-menu-content"]')) {
+    if (!menu.querySelector('[data-slot="model-menu-row-icon"]')) {
+      continue
+    }
+
+    menu.dataset.mgModelMenu = '1'
+
+    const searchInput = menu.querySelector('input')
+
+    if (searchInput?.parentElement) {
+      searchInput.parentElement.dataset.mgMmSearch = '1'
+    }
+
+    const scroller = menu.querySelector('.overflow-y-auto')
+
+    if (scroller) {
+      scroller.dataset.mgMmList = '1'
+
+      // First group with a plain label (Favorites) gets compact chip layout
+      const firstGroup = scroller.querySelector(':scope > [data-slot="dropdown-menu-group"]')
+
+      if (firstGroup) {
+        const hasLabel = Boolean(firstGroup.querySelector(':scope > [data-slot="dropdown-menu-label"]'))
+        const hasProviderToggle = Boolean(firstGroup.querySelector(':scope > [data-slot="dropdown-menu-item"]'))
+
+        if (hasLabel && !hasProviderToggle) {
+          firstGroup.dataset.mgMmFavs = '1'
+        } else {
+          delete firstGroup.dataset.mgMmFavs
+        }
+      }
+    }
+
+    // Tag active checked model row
+    for (const row of menu.querySelectorAll('[data-slot="dropdown-menu-sub-trigger"]')) {
+      const checked = Boolean(row.querySelector('.codicon-check'))
+      row.dataset.mgMmCurrent = checked ? '1' : '0'
+    }
+
+    // Tag bottom footer actions container (Actualiser / Ajouter / Modifier)
+    const lastChild = menu.lastElementChild
+
+    if (lastChild && lastChild !== scroller && lastChild.querySelector('[data-slot="dropdown-menu-item"]')) {
+      lastChild.dataset.mgMmFoot = '1'
+    }
+  }
+}
+
 function chromeRedesignRelevant(records) {
   for (const record of records) {
     if (record.type === 'attributes') {
@@ -466,8 +530,8 @@ function chromeRedesignRelevant(records) {
       }
 
       if (
-        node.matches?.('[data-tree-tab], [data-zone-tabstrip], [data-slot="dialog-content"], [data-slot="command-item"], [data-slot="tool-approval-card"]') ||
-        node.querySelector?.('[data-tree-tab], [data-slot="command-item"], [data-slot="tool-approval-card"]')
+        node.matches?.('[data-tree-tab], [data-zone-tabstrip], [data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="command-item"], [data-slot="tool-approval-card"]') ||
+        node.querySelector?.('[data-tree-tab], [data-slot="model-menu-row-icon"], [data-slot="command-item"], [data-slot="tool-approval-card"]')
       ) {
         return true
       }
@@ -486,6 +550,7 @@ MODULES.push({
     const run = () => {
       syncMiniBloubTabs()
       syncModelPickerDialog()
+      syncInlineModelMenu()
     }
     const schedule = () => {
       if (timer) {
@@ -536,9 +601,16 @@ MODULES.push({
         }
       })
       document.querySelectorAll('.mg-tab-bloub, .mg-tab-badge, .mg-mp-logo, .mg-mp-logo-fallback, .mg-mp-star, .mg-mp-favs').forEach(node => node.remove())
-      document.querySelectorAll('[data-mg-tab-bloub], [data-mg-mp-current]').forEach(node => {
+      document.querySelectorAll('[data-mg-tab-bloub], [data-mg-tab-native-dot], [data-mg-mp-current], [data-mg-model-menu], [data-mg-mm-search], [data-mg-mm-list], [data-mg-mm-favs], [data-mg-mm-current], [data-mg-mm-foot]').forEach(node => {
         delete node.dataset.mgTabBloub
+        delete node.dataset.mgTabNativeDot
         delete node.dataset.mgMpCurrent
+        delete node.dataset.mgModelMenu
+        delete node.dataset.mgMmSearch
+        delete node.dataset.mgMmList
+        delete node.dataset.mgMmFavs
+        delete node.dataset.mgMmCurrent
+        delete node.dataset.mgMmFoot
       })
     }
   }
