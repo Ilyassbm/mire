@@ -70,10 +70,11 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 - **Session history & navigation polish:** every session row in the sidebar and in custom folders displays the owning profile's **Bloub avatar + profile name** instead of the model logo; **`⌥1` … `⌥9`** (`Alt+1`..`Alt+9`) jumps directly to bot 1..9 in roster order; and the **Install connectors** view adds a floating `← Back to chat [Esc]` pill, `Esc` shortcut, and active toggle state on the footer button.
 - **Refined reading measure & rhythm:** softer `#e6e6e6` body ink with crisp `#f3f3f3` headings/bold, generous paragraph/list/turn spacing, bottom-aligned Bloub avatars in group chats, and centered muted system notices.
 
-### 8. Draft & Approval Cards (`src/modules/38-draft-cards.js`, `src/css/36-draft-cards.css`, `extras/plugins/draft-cards/`)
-- When a bot drafts outgoing X/Twitter posts, LinkedIn posts, emails, Slack messages, or DMs inside a fenced ```` ```drafts ```` JSON block, Monograph renders them as a **horizontal snap-scroll carousel of review cards** directly in the thread.
-- Each card includes a platform icon, author & `@handle` / recipient, live character count (with 280-char indicator for X), inline **Edit** mode, one-click **Copy**, and **Discard** / **Post (or Send)** pill buttons tinted with the active bot's Bloub colour.
-- Approving a card persists its state and sends a confirmation directly into the active composer so the bot only publishes or sends after you approve.
+### 8. Draft & Approval Cards + Thread UX (`src/modules/38-draft-cards.js`, `src/modules/39-thread-ux.js`, `extras/plugins/draft-cards/`)
+- **Draft & Approval Cards:** when a bot drafts outgoing X/Twitter posts, LinkedIn posts, emails, invoices, actions, Slack messages, or DMs inside a fenced ```` ```drafts ```` JSON block, Monograph renders them as a **horizontal snap-scroll carousel of review cards** directly in the thread — with platform icon, author & `@handle`, live character count (`280` for X), inline **Edit**, one-click **Copy**, and **Discard** / **Post (or Send / Approve)** pill buttons tinted with the active bot's Bloub colour.
+- **Session profile filter bar:** one-click Bloub pills at the top of the Sessions sidebar to filter conversations by profile (`All`, `Branco`, `Preto`, `Dex`, etc.).
+- **Live `@mention` autocomplete in group chats:** typing `@` in a group composer opens a keyboard-navigable (`↑`/`↓`, `Enter`/`Tab`, `Esc`) Bloub member picker right above the input.
+- **Floating `↓ Latest` jump pill, `Queued` prompt badge, Markdown export & "What's new":** quick return to the bottom of long threads, clear `Queued` badge on pending turns, and Command Palette actions for **Export conversation as Markdown** (copies + downloads `.md`) and **What's new in Monograph**.
 
 ### 9. Performance & developer tooling
 - Eliminated idle DOM churn and forced synchronous layouts across `bloub-bots`, `bot-panel`, and `35-usage-limits.js` (memoized render signatures, cached SVG sizes and scroll containers, single `<style id="bp-styles">` injection outside React render, background query polling disabled).

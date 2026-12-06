@@ -280,11 +280,95 @@ function clearFolderAvs() {
   folderAvCleanups = []
 }
 
+let activeProfileFilter = '' // '' = all profiles
+let filterAvCleanups = []
+let lastFilterSig = ''
+
+function clearFilterAvs() {
+  for (const fn of filterAvCleanups) { try { fn() } catch {} }
+  filterAvCleanups = []
+}
+
+function applyProfileFilter() {
+  for (const lead of document.querySelectorAll('[data-slot="sidebar"] [data-mf-sid][data-model-icon]')) {
+    const row = lead.closest('.row-hover')
+    if (!row) continue
+    const outer = row.closest('li') || row
+    const prof = lead.getAttribute('data-model-icon') || 'default'
+    const hide = Boolean(activeProfileFilter && prof !== activeProfileFilter)
+    if (hide) outer.setAttribute('data-mf-filtered', '1')
+    else outer.removeAttribute('data-mf-filtered')
+  }
+  for (const frow of document.querySelectorAll('#mf-folders .mf-srow')) {
+    const prof = frow.getAttribute('data-mf-prof') || 'default'
+    const hide = Boolean(activeProfileFilter && prof !== activeProfileFilter)
+    if (hide) frow.setAttribute('data-mf-filtered', '1')
+    else frow.removeAttribute('data-mf-filtered')
+  }
+}
+
+function renderProfileFilter() {
+  const anchor = document.getElementById('mf-folders') || document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')
+  if (!anchor || !anchor.parentElement) return
+  const seen = new Set()
+  for (const p of sessionProfiles.values()) if (p) seen.add(p)
+  for (const lead of document.querySelectorAll('[data-slot="sidebar"] [data-model-icon]')) {
+    const p = lead.getAttribute('data-model-icon')
+    if (p) seen.add(p)
+  }
+  const profiles = [...seen].sort((a, b) => (a === 'default' ? -1 : b === 'default' ? 1 : a.localeCompare(b)))
+  let bar = document.getElementById('mf-prof-filter')
+  if (profiles.length < 2) {
+    if (bar) { clearFilterAvs(); bar.remove(); lastFilterSig = '' }
+    if (activeProfileFilter) { activeProfileFilter = ''; applyProfileFilter() }
+    return
+  }
+  const sig = `${activeProfileFilter}|${profileRev}|${profiles.map(p => `${p}:${profileDisplayName(p)}`).join(',')}`
+  if (bar && bar.parentElement === anchor.parentElement && bar.nextElementSibling === anchor && sig === lastFilterSig) {
+    applyProfileFilter()
+    return
+  }
+  clearFilterAvs()
+  if (!bar || bar.parentElement !== anchor.parentElement || bar.nextElementSibling !== anchor) {
+    bar?.remove()
+    bar = el('div')
+    bar.id = 'mf-prof-filter'
+    anchor.parentElement.insertBefore(bar, anchor)
+  }
+  bar.replaceChildren()
+  const mkPill = (key, label) => {
+    const b = el('button', 'mf-pf-pill')
+    b.type = 'button'
+    b.dataset.on = activeProfileFilter === key ? '1' : '0'
+    if (key) {
+      const ic = el('span', 'mf-pf-ic')
+      const cleanup = mountBloubInto(ic, key, 13)
+      if (cleanup) filterAvCleanups.push(cleanup)
+      b.appendChild(ic)
+    }
+    b.appendChild(el('span', '', label))
+    b.onclick = e => {
+      e.preventDefault(); e.stopPropagation()
+      activeProfileFilter = activeProfileFilter === key ? '' : key
+      lastFilterSig = ''
+      renderProfileFilter()
+      applyProfileFilter()
+    }
+    return b
+  }
+  bar.appendChild(mkPill('', 'All'))
+  for (const p of profiles) bar.appendChild(mkPill(p, profileDisplayName(p)))
+  lastFilterSig = sig
+  applyProfileFilter()
+}
+
 function folderRow(id) {
   const d = info.get(id) || {}
   const row = el('div', 'mf-srow'); row.dataset.mfSid = id; if (d.working) row.dataset.working = 'true'
   row.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showMenu(e.clientX, e.clientY, sessionItems(id)) }
   const prof = resolveSessionProfile(id, null, d)
+  row.setAttribute('data-mf-prof', prof)
+  if (activeProfileFilter && prof !== activeProfileFilter) row.setAttribute('data-mf-filtered', '1')
   const lead = el('span', 'mf-prof-lead')
   const ic = el('span', 'mf-prof-bloub')
   const cleanup = mountBloubInto(ic, prof, 15)
@@ -617,7 +701,7 @@ export default {
     const hv = setInterval(() => { if (!document.hidden) hydrate() }, 60000)
     ctx.onDispose(() => clearInterval(hv))
     let q = false
-    const tick = () => { renderFooter(); syncCapabilitiesBack(); renderGateway(); renderFolderBtn(); if (!document.getElementById('mf-folders') || document.getElementById('mf-folders').nextElementSibling !== document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')) renderFolders() }
+    const tick = () => { renderFooter(); syncCapabilitiesBack(); renderGateway(); renderFolderBtn(); if (!document.getElementById('mf-folders') || document.getElementById('mf-folders').nextElementSibling !== document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')) renderFolders(); renderProfileFilter() }
     const tickT = __throttle(tick, 150)
     const mo = new MutationObserver(recs => { if (__relevant(recs)) tickT() })
     mo.observe(document.body, { childList: true, subtree: true })
@@ -659,9 +743,12 @@ export default {
       clearInterval(pv)
       unsubProfile.forEach(u => { try { u() } catch {} })
       clearFolderAvs()
+      clearFilterAvs()
       mo2.disconnect()
       closeMenu()
       document.getElementById('mf-conn-back')?.remove()
+      document.getElementById('mf-prof-filter')?.remove()
+      document.querySelectorAll('[data-mf-filtered]').forEach(n => n.removeAttribute('data-mf-filtered'))
     })
     ctx.onDispose(() => { mo.disconnect(); document.getElementById('mf-footer')?.remove(); document.getElementById('mf-newfolder')?.remove(); document.getElementById('mf-folders')?.remove(); document.getElementById('mf-gateway')?.remove() })
   }

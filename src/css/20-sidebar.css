@@ -293,6 +293,29 @@
 }
 .row-hover:hover .mf-prof-tag,
 .row-active .mf-prof-tag { color: var(--mg-text-2); border-color: var(--mg-hairline-strong); }
+/* Profile filter pill bar at the top of the Sessions list */
+#mf-prof-filter {
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 10px 8px;
+  overflow-x: auto; scrollbar-width: none;
+}
+#mf-prof-filter::-webkit-scrollbar { display: none; }
+#mf-prof-filter .mf-pf-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 8px; border-radius: 9999px;
+  border: 1px solid var(--mg-hairline); background: transparent;
+  color: var(--mg-text-3); font-family: var(--mg-font); font-size: 11.5px; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+}
+#mf-prof-filter .mf-pf-pill:hover { background: var(--mg-hover); color: var(--mg-text-2); }
+#mf-prof-filter .mf-pf-pill[data-on="1"] {
+  background: var(--mg-raised-2); border-color: var(--mg-hairline-bold); color: var(--mg-text);
+}
+#mf-prof-filter .mf-pf-ic {
+  display: inline-grid; place-items: center; width: 13px; height: 13px; flex-shrink: 0; pointer-events: none;
+}
+[data-mf-filtered="1"] { display: none !important; }
 #mf-footer { padding: 10px 17px 12px 12px !important; }
 #mf-footer .mf-me { padding: 5px 6px 5px 2.5px !important; gap: 8px !important; }
 #mf-footer .mf-me img { width: 22px !important; height: 22px !important; }

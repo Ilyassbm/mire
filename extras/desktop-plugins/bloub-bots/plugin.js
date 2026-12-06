@@ -1417,6 +1417,113 @@ function openRoomComposerMenu(kind, anchorEl, info) {
   }
 }
 
+function bindGroupAtAutocomplete(surface) {
+  const input = surface?.querySelector('textarea, input[type="text"]')
+  if (!input || input.__bbAtBound) return
+  input.__bbAtBound = 1
+  let activeIdx = 0
+
+  const matchAt = () => {
+    const pos = input.selectionStart ?? input.value.length
+    const before = (input.value || '').slice(0, pos)
+    const m = /(^|\s)@([a-z0-9_-]*)$/i.exec(before)
+    if (!m) return null
+    return { start: pos - m[2].length - 1, end: pos, query: m[2].toLowerCase() }
+  }
+
+  const applyChoice = (match, handle) => {
+    const val = input.value || ''
+    const insert = `@${handle} `
+    const next = val.slice(0, match.start) + insert + val.slice(match.end)
+    const proto = input.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+    if (setter) setter.call(input, next)
+    else input.value = next
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.focus()
+    const caret = match.start + insert.length
+    try { input.setSelectionRange(caret, caret) } catch {}
+    closeRoomComposerMenu()
+  }
+
+  const updatePopup = () => {
+    const m = matchAt()
+    if (!m) {
+      if (rcMenuEl?.getAttribute('data-bb-kind') === 'at-complete') closeRoomComposerMenu()
+      return
+    }
+    const info = getActiveGroupInfo()
+    if (!info) return
+    const items = [
+      { handle: 'everyone', label: 'everyone', look: null },
+      ...info.members.map(mem => {
+        const handle = mem.name === 'default' || mem.name === 'default-hermes' ? 'hermes' : mem.name
+        const lk = mem.look || getLook(mem.name)
+        return { handle, label: lk.title || mem.label || handle, look: lk }
+      })
+    ].filter(it => !m.query || it.handle.toLowerCase().includes(m.query) || it.label.toLowerCase().includes(m.query))
+    if (!items.length) {
+      if (rcMenuEl?.getAttribute('data-bb-kind') === 'at-complete') closeRoomComposerMenu()
+      return
+    }
+    activeIdx = Math.max(0, Math.min(activeIdx, items.length - 1))
+    closeRoomComposerMenu()
+    const menu = document.createElement('div')
+    menu.id = 'bb-rc-menu'
+    menu.setAttribute('data-bb-kind', 'at-complete')
+    menu.setAttribute('role', 'listbox')
+    const head = document.createElement('div')
+    head.className = 'bb-rc-menu-head'
+    head.textContent = 'Mention a member'
+    menu.appendChild(head)
+    items.forEach((it, idx) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'bb-rc-opt'
+      btn.setAttribute('role', 'option')
+      if (idx === activeIdx) btn.style.background = 'var(--mg-hover)'
+      const ic = document.createElement('span')
+      ic.className = 'bb-rc-m-ic'
+      if (!it.look) {
+        ic.textContent = '@'
+      } else if (it.look.image) {
+        const img = document.createElement('img')
+        img.className = 'bb-photo'; img.src = it.look.image; img.alt = ''
+        img.style.width = '18px'; img.style.height = '18px'
+        ic.appendChild(img)
+      } else {
+        rcMenuAvs.push(mount(ic, { size: 18, shape: it.look.shape, color: it.look.color, paper: PAPER, mode: 'still' }))
+      }
+      const tx = document.createElement('span')
+      tx.className = 'bb-rc-m-tx'
+      tx.textContent = it.label
+      btn.append(ic, tx)
+      btn.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); applyChoice(m, it.handle) }
+      menu.appendChild(btn)
+    })
+    document.body.appendChild(menu)
+    rcMenuEl = menu
+    const sr = surface.getBoundingClientRect()
+    const mr = menu.getBoundingClientRect()
+    menu.style.left = `${Math.max(8, Math.round(sr.left + 12))}px`
+    menu.style.top = `${Math.max(8, Math.round(sr.top - mr.height - 8))}px`
+    menu._bbItems = items
+    menu._bbMatch = m
+    menu._bbApply = idx => applyChoice(m, items[idx].handle)
+  }
+
+  input.addEventListener('input', () => { activeIdx = 0; updatePopup() })
+  input.addEventListener('keydown', e => {
+    if (!rcMenuEl || rcMenuEl.getAttribute('data-bb-kind') !== 'at-complete') return
+    const items = rcMenuEl._bbItems || []
+    if (!items.length) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); activeIdx = (activeIdx + 1) % items.length; updatePopup() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); activeIdx = (activeIdx - 1 + items.length) % items.length; updatePopup() }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); rcMenuEl._bbApply(activeIdx) }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRoomComposerMenu() }
+  }, true)
+}
+
 function renderGroupComposer(info) {
   if (!info?.workspace) { closeRoomComposerMenu(); return }
   const surface = info.workspace.querySelector('[data-slot="room-composer-surface"]')
@@ -1424,6 +1531,7 @@ function renderGroupComposer(info) {
   const grid = surface.querySelector(':scope > div:last-child')
   if (!grid) return
   __set(surface, 'data-bb-rc', '')
+  bindGroupAtAutocomplete(surface)
 
   void loadGroupControls(info.name, info.members, false)
   const st = groupControlState.get(info.name) || { approval: '', effort: '' }
