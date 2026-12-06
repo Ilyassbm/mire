@@ -370,6 +370,16 @@ function renderProfileFilter() {
   applyProfileFilter()
 }
 
+function openSessionInTab(id, profile = '') {
+  if (!id) return
+  if (typeof host.openSession === 'function') {
+    const opts = { intent: 'tab', ...(profile ? { profile } : {}) }
+    void host.openSession(id, opts).catch(() => host.navigate('/' + encodeURIComponent(id)))
+  } else {
+    host.navigate('/' + encodeURIComponent(id))
+  }
+}
+
 function folderRow(id) {
   const d = info.get(id) || {}
   const row = el('div', 'mf-srow'); row.dataset.mfSid = id; if (d.working) row.dataset.working = 'true'
@@ -385,7 +395,7 @@ function folderRow(id) {
   lead.appendChild(el('span', 'mf-prof-tag', profileDisplayName(prof)))
   row.appendChild(lead)
   row.appendChild(el('span', 'mf-stitle', d.title || 'Untitled'))
-  row.onclick = () => host.navigate('/' + encodeURIComponent(id))
+  row.onclick = () => openSessionInTab(id, prof)
   return row
 }
 
@@ -741,10 +751,31 @@ export default {
       const x = e.clientX, y = e.clientY
       setTimeout(() => { if (ctxBlank && !document.querySelector('.mf-inj')) showMenu(x, y, [['New folder', () => promptNewFolder()]]) }, 120)
     }
+    // Plain click on any sidebar session row opens/focuses it in its own tab instead of replacing the current tab.
+    // Alt+click preserves Hermes' native in-place replace; Shift/Cmd/Ctrl clicks keep pin/window/archive gestures.
+    const onSidebarSessionClick = e => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const target = e.target
+      if (!(target instanceof Element)) return
+      const row = target.closest('[data-slot="sidebar"] .row-hover')
+      if (!row) return
+      // Don't hijack clicks on action buttons, menus, inputs, or folder controls inside the row
+      const innerBtn = target.closest('button')
+      if ((innerBtn && innerBtn !== row && row.contains(innerBtn)) || target.closest('input, textarea, [contenteditable="true"], .mf-rowbtn')) return
+      const lead = row.querySelector('[data-mf-sid]')
+      const sid = lead?.getAttribute('data-mf-sid')
+      if (!sid) return
+      const prof = lead.getAttribute('data-model-icon') || ''
+      e.preventDefault()
+      e.stopPropagation()
+      openSessionInTab(sid, prof)
+    }
+    document.addEventListener('click', onSidebarSessionClick, true)
     document.addEventListener('contextmenu', onCtx, true)
     const mo2 = new MutationObserver(recs => { if ((ctxSid || ctxBlank) && __relevant(recs)) injectCoreMenu() })
     mo2.observe(document.body, { childList: true, subtree: true })
     ctx.onDispose(() => {
+      document.removeEventListener('click', onSidebarSessionClick, true)
       document.removeEventListener('contextmenu', onCtx, true)
       window.removeEventListener('bb:look-changed', onLookChanged)
       window.removeEventListener('popstate', onRouteChange)

@@ -368,7 +368,7 @@ MODULES.push({
               const sid = targetAttr.startsWith('tile:') ? targetAttr.slice(5) : ''
 
               if (sid && typeof sdk.host?.openSession === 'function') {
-                void sdk.host.openSession(sid).catch(() => {})
+                void sdk.host.openSession(sid, { intent: 'tab' }).catch(() => {})
               }
             }
 
@@ -422,7 +422,7 @@ MODULES.push({
         items.push({
           focus: () => {
             if (sid && typeof sdk.host?.openSession === 'function') {
-              void sdk.host.openSession(sid).catch(() => row.click())
+              void sdk.host.openSession(sid, { intent: 'tab' }).catch(() => row.click())
             } else {
               row.click()
             }

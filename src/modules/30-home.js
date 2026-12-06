@@ -727,10 +727,12 @@ function useHomeVisible(anchorRef) {
 // ── Actions ──
 function homeOpen(row) {
   const activeGatewayProfile = String(sdk.host?.state?.profile?.get?.() || '').trim() || 'default'
+  const targetProfile = homeData.profile || activeGatewayProfile
 
-  if (homeData.profile && homeData.profile !== activeGatewayProfile && typeof sdk.host?.openSession === 'function') {
+  if (typeof sdk.host?.openSession === 'function') {
     const options = {
-      profile: homeData.profile,
+      intent: 'tab',
+      profile: targetProfile,
       ...(homeData.route?.mode === 'remote' ? { route: homeData.route } : {})
     }
 

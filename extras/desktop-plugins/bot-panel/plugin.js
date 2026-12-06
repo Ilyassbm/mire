@@ -434,11 +434,8 @@ const IconChat = () => jsx(Svg, { size: 16, d: 'M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5
 
 // ---------- Activity tab: Work + Scheduled + Files + Overview ----------
 function openProfileSession(profile, sessionId) {
-  const activeGatewayProfile = String(host.state.profile?.get?.() || 'default').trim() || 'default'
-  if (profile !== activeGatewayProfile && typeof host.openSession === 'function') {
-    void host.openSession(sessionId, { profile }).catch(() => host.navigate(`/${encodeURIComponent(sessionId)}`))
-  } else if (typeof host.openSession === 'function') {
-    void host.openSession(sessionId, { profile }).catch(() => host.navigate(`/${encodeURIComponent(sessionId)}`))
+  if (typeof host.openSession === 'function') {
+    void host.openSession(sessionId, { intent: 'tab', profile }).catch(() => host.navigate(`/${encodeURIComponent(sessionId)}`))
   } else {
     try { host.navigate(`/${encodeURIComponent(sessionId)}`) } catch { window.location.hash = `#/${encodeURIComponent(sessionId)}` }
   }
