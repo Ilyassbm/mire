@@ -4,6 +4,8 @@
 /* Reading measure. Thread and composer share one centred column instead of
    running the full width of the pane. */
 :root { --composer-width: 46rem !important; }
+:root[data-mg-measure="narrow"] { --composer-width: 42rem !important; }
+:root[data-mg-measure="wide"] { --composer-width: 58rem !important; }
 [data-slot="aui_thread-viewport"] { --conversation-turn-gap: 1.35rem; }
 :root[data-mg-density="compact"] [data-slot="aui_thread-viewport"] { --conversation-turn-gap: 0.95rem; }
 
@@ -70,6 +72,16 @@
 :root[data-mg-chat="bubbles"][data-mg-density="compact"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md {
   padding: 9px 13px;
   border-radius: 14px;
+}
+/* Generative UI boards: keep full column width and colour fidelity */
+[data-role="assistant"] .hb-blocks {
+  width: 100%;
+  max-width: 100%;
+  filter: none !important;
+}
+:root[data-mg-chat="bubbles"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md:has(.hb-blocks) {
+  width: 100%;
+  max-width: 100%;
 }
 
 /* Inline code: a raised tag, no outline */

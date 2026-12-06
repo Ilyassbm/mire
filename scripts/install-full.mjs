@@ -62,6 +62,21 @@ try {
     copyInPlace(pySrc, pyDst)
     console.log(`installed session-model-icons backend -> ${pyDst}`)
   }
+
+  // Ensure Generative UI support is installed and enabled when the Hermes CLI is available.
+  const genuiDir = path.join(os.homedir(), '.hermes', 'plugins', 'hermes-genui')
+
+  try {
+    if (fs.existsSync(genuiDir)) {
+      execFileSync('hermes', ['plugins', 'enable', 'hermes-genui'], { stdio: ['ignore', 'ignore', 'ignore'] })
+      console.log('enabled   generative-ui')
+    } else {
+      execFileSync('hermes', ['plugins', 'install', 'hermes-genui', '--enable'], { stdio: ['ignore', 'ignore', 'ignore'] })
+      console.log('installed generative-ui')
+    }
+  } catch {
+    // Hermes CLI unavailable or offline: desktop plugins above are still installed.
+  }
 } finally {
   fs.rmSync(stage, { force: true, recursive: true })
 }

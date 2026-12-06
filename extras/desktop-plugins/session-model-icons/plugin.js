@@ -125,6 +125,17 @@ function resolveSessionProfile(sessionId, props, data) {
   return String(host.state.profile?.get?.() || '').trim() || 'default'
 }
 
+function profileDisplayName(profile) {
+  const key = String(profile || 'default').trim() || 'default'
+  const bb = window.__bloubBots
+  if (bb && typeof bb.getLook === 'function') {
+    const t = String(bb.getLook(key)?.title || '').trim()
+    if (t) return t
+  }
+  if (key === 'default') return 'Hermes'
+  return key.charAt(0).toUpperCase() + key.slice(1)
+}
+
 function mountBloubInto(container, profile, size = 16) {
   if (!container) return null
   container.replaceChildren()
@@ -273,10 +284,14 @@ function folderRow(id) {
   const d = info.get(id) || {}
   const row = el('div', 'mf-srow'); row.dataset.mfSid = id; if (d.working) row.dataset.working = 'true'
   row.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showMenu(e.clientX, e.clientY, sessionItems(id)) }
-  const ic = el('span'); ic.style.cssText = 'display:inline-grid;place-items:center;width:15px;height:15px;flex-shrink:0'
-  const cleanup = mountBloubInto(ic, resolveSessionProfile(id, null, d), 15)
+  const prof = resolveSessionProfile(id, null, d)
+  const lead = el('span', 'mf-prof-lead')
+  const ic = el('span', 'mf-prof-bloub')
+  const cleanup = mountBloubInto(ic, prof, 15)
   if (cleanup) folderAvCleanups.push(cleanup)
-  row.appendChild(ic)
+  lead.appendChild(ic)
+  lead.appendChild(el('span', 'mf-prof-tag', profileDisplayName(prof)))
+  row.appendChild(lead)
   row.appendChild(el('span', 'mf-stitle', d.title || 'Untitled'))
   row.onclick = () => host.navigate('/' + encodeURIComponent(id))
   return row
@@ -525,17 +540,27 @@ function ModelLead(props) {
     return () => { if (cleanup) cleanup() }
   }, [profile, profRev])
 
+  const profLabel = profileDisplayName(profile)
   // ref stays on the rendered node for closest() lookups; data-model-icon suppresses Monograph's fallback model mark
   return jsx('span', {
     ref,
-    'aria-hidden': true,
+    className: 'mf-prof-lead',
+    title: profLabel,
     'data-mf-sid': sessionId,
     'data-model-icon': profile,
-    style: { display: 'inline-grid', placeItems: 'center', width: 16, height: 16, flexShrink: 0, alignSelf: 'center', marginRight: 6 },
-    children: jsx('span', {
-      ref: iconRef,
-      style: { display: 'inline-grid', placeItems: 'center', width: 16, height: 16, pointerEvents: 'none' }
-    })
+    children: [
+      jsx('span', {
+        key: 'b',
+        ref: iconRef,
+        'aria-hidden': true,
+        className: 'mf-prof-bloub'
+      }),
+      jsx('span', {
+        key: 't',
+        className: 'mf-prof-tag',
+        children: profLabel
+      })
+    ]
   })
 }
 

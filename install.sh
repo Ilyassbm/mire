@@ -254,6 +254,11 @@ if [ "$full" = yes ]; then
     for py in live-status session-model-icons live-retitle; do
       if hermes plugins enable "$py" > /dev/null 2>&1; then say "  enabled   plugin $py"; else say "  could not enable plugin $py: run  hermes plugins enable $py"; fi
     done
+    if [ -d "$home/plugins/hermes-genui" ]; then
+      hermes plugins enable hermes-genui < /dev/null > /dev/null 2>&1 && say "  enabled   generative-ui" || true
+    else
+      hermes plugins install hermes-genui --enable < /dev/null > /dev/null 2>&1 && say "  installed generative-ui" || true
+    fi
     hermes config set display.skin monograph > /dev/null 2>&1 && say "  set       display.skin monograph"
     hermes config set display.tool_progress false > /dev/null 2>&1 && say "  set       display.tool_progress false  (tool calls hidden)"
     say "  Restart Hermes once so the Python plugins load."

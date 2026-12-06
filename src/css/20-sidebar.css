@@ -272,7 +272,27 @@
 [data-slot="sidebar"] .group\/workspace.select-none span.h-px { display: none !important; }
 #mf-folders .mf-chev { display: none !important; }
 #mf-folders .mf-fhead { gap: 13px !important; padding-right: 6px !important; }
-#mf-folders .mf-srow { margin-left: 20px !important; gap: 13px !important; }
+#mf-folders .mf-srow { margin-left: 20px !important; gap: 8px !important; }
+/* Profile Bloub + name badge on every session row */
+.mf-prof-lead {
+  display: inline-flex; align-items: center; gap: 5px;
+  flex-shrink: 0; align-self: center; margin-right: 6px; max-width: 96px;
+}
+.mf-prof-bloub {
+  display: inline-grid; place-items: center; width: 16px; height: 16px;
+  flex-shrink: 0; pointer-events: none;
+}
+.mf-prof-tag {
+  font-size: 11px; font-weight: 500; line-height: 1;
+  color: var(--mg-text-3);
+  background: var(--mg-raised);
+  border: 1px solid var(--mg-hairline);
+  border-radius: 5px;
+  padding: 2px 5px;
+  max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.row-hover:hover .mf-prof-tag,
+.row-active .mf-prof-tag { color: var(--mg-text-2); border-color: var(--mg-hairline-strong); }
 #mf-footer { padding: 10px 17px 12px 12px !important; }
 #mf-footer .mf-me { padding: 5px 6px 5px 2.5px !important; gap: 8px !important; }
 #mf-footer .mf-me img { width: 22px !important; height: 22px !important; }

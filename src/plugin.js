@@ -79,6 +79,7 @@ function applyConfig(current) {
   root.dataset.mgDensity = current.density === 'compact' ? 'compact' : 'comfortable'
   root.dataset.mgChat = current.chatStyle === 'editorial' ? 'editorial' : 'bubbles'
   root.dataset.mgBotAccent = current.botAccent === 'off' ? 'off' : 'on'
+  root.dataset.mgMeasure = current.measure === 'narrow' || current.measure === 'wide' ? current.measure : 'normal'
 }
 
 function setConfig(patch) {
@@ -4117,6 +4118,7 @@ export default {
         delete root.dataset.mgDensity
         delete root.dataset.mgChat
         delete root.dataset.mgBotAccent
+        delete root.dataset.mgMeasure
         root.style.removeProperty('--mg-greeting')
         root.style.removeProperty('--mg-lights-x')
         root.style.removeProperty('--mg-lights-y')

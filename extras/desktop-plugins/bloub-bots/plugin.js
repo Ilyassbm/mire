@@ -1689,6 +1689,20 @@ function renderHero() {
 
 function onGlobalSwitcherKey(e) {
   if (e.defaultPrevented || e.repeat || e.metaKey) return
+  // Alt+1..Alt+9 (⌥1..⌥9): jump directly to bot 1..9 in profile order (lead bot first)
+  if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+    const m = /^Digit([1-9])$/.exec(e.code || '')
+    if (m) {
+      const idx = Number(m[1]) - 1
+      const list = listSwitchableProfiles()
+      const target = list[idx]
+      if (target) {
+        e.preventDefault(); e.stopPropagation()
+        openNewChatForProfile(target, getLook(target).title)
+        return
+      }
+    }
+  }
   const mods = __isMac ? (e.ctrlKey && e.shiftKey && !e.altKey) : (e.altKey && e.shiftKey && !e.ctrlKey)
   if (!mods || String(e.key || '').toLowerCase() !== 'u') return
   const pill = document.getElementById('bb-pill')

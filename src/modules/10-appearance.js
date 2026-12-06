@@ -21,6 +21,7 @@ const apDefaults = () => ({
   chatStyle: DEFAULTS.chatStyle === 'editorial' ? 'editorial' : 'bubbles',
   density: DEFAULTS.density === 'compact' ? 'compact' : 'comfortable',
   greeting: typeof DEFAULTS.greeting === 'string' ? DEFAULTS.greeting : '',
+  measure: DEFAULTS.measure === 'narrow' || DEFAULTS.measure === 'wide' ? DEFAULTS.measure : 'normal',
   motion: DEFAULTS.motion === 'off' ? 'off' : 'on',
   name: typeof DEFAULTS.name === 'string' ? DEFAULTS.name : '',
   thinking: DEFAULTS.thinking === 'line' ? 'line' : 'live',
@@ -38,6 +39,7 @@ const apMotion = current => (current.motion === 'off' ? 'off' : 'on')
 const apDensity = current => (current.density === 'compact' ? 'compact' : 'comfortable')
 const apChatStyle = current => (current.chatStyle === 'editorial' ? 'editorial' : 'bubbles')
 const apBotAccent = current => (current.botAccent === 'off' ? 'off' : 'on')
+const apMeasure = current => (current.measure === 'narrow' || current.measure === 'wide' ? current.measure : 'normal')
 const apPicture = current => (typeof current.avatar === 'string' && AP_PICTURE_URI.test(current.avatar) ? current.avatar : '')
 const apInitial = current => Array.from(String(current.name ?? '').trim())[0]?.toLocaleUpperCase() ?? ''
 
@@ -442,6 +444,21 @@ function AppearancePage() {
             description: 'Bubbles frames assistant and group bot replies in soft rounded surfaces. Editorial keeps assistant prose directly on the canvas.',
             id: 'monograph-chat-style',
             title: 'Chat style'
+          }),
+          jsx(ApRow, {
+            action: jsx(ApChoice, {
+              label: 'Reading width',
+              onChange: id => setConfig({ measure: id === 'narrow' || id === 'wide' ? id : 'normal' }),
+              options: [
+                { id: 'narrow', label: 'Narrow' },
+                { id: 'normal', label: 'Normal' },
+                { id: 'wide', label: 'Wide' }
+              ],
+              value: apMeasure(current)
+            }),
+            description: 'Column width for threads, composer, and interactive Generative UI boards.',
+            id: 'monograph-measure',
+            title: 'Reading width'
           }),
           jsx(ApToggle, {
             checked: apBotAccent(current) === 'on',
