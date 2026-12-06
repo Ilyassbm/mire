@@ -63,6 +63,22 @@ try {
     console.log(`installed session-model-icons backend -> ${pyDst}`)
   }
 
+  const draftPluginSrc = path.join(root, 'extras', 'plugins', 'draft-cards')
+  const draftPluginDst = path.join(os.homedir(), '.hermes', 'plugins', 'draft-cards')
+
+  if (fs.existsSync(draftPluginSrc)) {
+    for (const file of ['plugin.yaml', '__init__.py']) {
+      copyInPlace(path.join(draftPluginSrc, file), path.join(draftPluginDst, file))
+    }
+
+    try {
+      execFileSync('hermes', ['plugins', 'enable', 'draft-cards'], { stdio: ['ignore', 'ignore', 'ignore'] })
+      console.log('enabled   draft-cards')
+    } catch {
+      console.log(`installed draft-cards -> ${draftPluginDst}`)
+    }
+  }
+
   // Ensure Generative UI support is installed and enabled when the Hermes CLI is available.
   const genuiDir = path.join(os.homedir(), '.hermes', 'plugins', 'hermes-genui')
 

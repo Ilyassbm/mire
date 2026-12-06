@@ -1,0 +1,3 @@
+name: draft-cards
+version: 0.1.0
+description: "Teaches bots to emit interactive ```drafts review cards (Edit, Copy, Discard, Post/Send) for X posts, LinkedIn posts, emails, and outgoing messages."

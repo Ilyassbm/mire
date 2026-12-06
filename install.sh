@@ -251,7 +251,7 @@ if [ "$full" = yes ]; then
   say ""
   say "Settings"
   if command -v hermes > /dev/null 2>&1; then
-    for py in live-status session-model-icons live-retitle; do
+    for py in live-status session-model-icons live-retitle draft-cards; do
       if hermes plugins enable "$py" > /dev/null 2>&1; then say "  enabled   plugin $py"; else say "  could not enable plugin $py: run  hermes plugins enable $py"; fi
     done
     if [ -d "$home/plugins/hermes-genui" ]; then

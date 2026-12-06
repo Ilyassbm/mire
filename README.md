@@ -1,16 +1,14 @@
-# Monograph (Fork)
+# Monograph
 
-> Fork of [machina-exm/monograph](https://github.com/machina-exm/monograph) — a flat, monochrome redesign for the [Hermes](https://hermes-agent.nousresearch.com/docs) desktop app — extended with direct surface shortcuts, a multi-profile workflow, a redesigned Bot Panel with custom avatars, live [Bloub](https://github.com/jeremy-prt/bloub) animations, a compact hover/toggle Usage Limits popover, and performance optimizations.
+> A flat, monochrome workspace redesign for the [Hermes](https://hermes-agent.nousresearch.com/docs) desktop app — featuring direct surface shortcuts, a multi-profile workflow, a redesigned Bot & Group Panel with custom avatars, live [Bloub](https://github.com/jeremy-prt/bloub) animations, interactive Draft & Approval Cards, Generative UI, and a compact hover/toggle Usage Limits popover.
 
 Monograph ships as desktop plugins and a colour skin that Hermes already knows how to load. Nothing in Hermes itself is edited; remove the installed files and Hermes returns to its default look.
 
-**Design rules:** opaque surfaces separated by hairlines, no blur, no shadows, grayscale chrome. Colour appears only on bot avatars, model/service logos, and semantic quota/status indicators.
+**Design rules:** opaque surfaces separated by hairlines, no blur, no shadows, grayscale chrome. Colour appears only on bot avatars, model/service logos, bot-tinted chat accents, and semantic quota/status indicators.
 
 ---
 
-## What's new in this fork
-
-Compared to upstream [machina-exm/monograph](https://github.com/machina-exm/monograph), this fork adds:
+## Key features
 
 ### 1. Direct global surface shortcuts & hoverable menu (`src/plugin.js`, `src/css/14-surfaces.css`)
 Hovering the **Open a surface** button reveals the panel automatically (clicking pins/toggles it), and every entry is reachable directly from anywhere in the app without opening the menu first (bare letters still work while the menu is open). **Home** (`⌃⇧H`) always opens in a fresh tab without replacing your active conversation:
@@ -72,7 +70,12 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 - **Session history & navigation polish:** every session row in the sidebar and in custom folders displays the owning profile's **Bloub avatar + profile name** instead of the model logo; **`⌥1` … `⌥9`** (`Alt+1`..`Alt+9`) jumps directly to bot 1..9 in roster order; and the **Install connectors** view adds a floating `← Back to chat [Esc]` pill, `Esc` shortcut, and active toggle state on the footer button.
 - **Refined reading measure & rhythm:** softer `#e6e6e6` body ink with crisp `#f3f3f3` headings/bold, generous paragraph/list/turn spacing, bottom-aligned Bloub avatars in group chats, and centered muted system notices.
 
-### 8. Performance & developer tooling
+### 8. Draft & Approval Cards (`src/modules/38-draft-cards.js`, `src/css/36-draft-cards.css`, `extras/plugins/draft-cards/`)
+- When a bot drafts outgoing X/Twitter posts, LinkedIn posts, emails, Slack messages, or DMs inside a fenced ```` ```drafts ```` JSON block, Monograph renders them as a **horizontal snap-scroll carousel of review cards** directly in the thread.
+- Each card includes a platform icon, author & `@handle` / recipient, live character count (with 280-char indicator for X), inline **Edit** mode, one-click **Copy**, and **Discard** / **Post (or Send)** pill buttons tinted with the active bot's Bloub colour.
+- Approving a card persists its state and sends a confirmation directly into the active composer so the bot only publishes or sends after you approve.
+
+### 9. Performance & developer tooling
 - Eliminated idle DOM churn and forced synchronous layouts across `bloub-bots`, `bot-panel`, and `35-usage-limits.js` (memoized render signatures, cached SVG sizes and scroll containers, single `<style id="bp-styles">` injection outside React render, background query polling disabled).
 - Added `npm run install-full` (`scripts/install-full.mjs`) to build the full add-on bundle (`bots` + `owner-rows`), syntax-check all three plugins, and hot-reload install them in-place into `~/.hermes/desktop-plugins/`.
 - Added unit tests in `test/profiles.test.mjs` and `test/usage-limits.test.mjs`.
@@ -124,16 +127,14 @@ git pull
 
 ---
 
-## Upstream Monograph features (preserved)
-
-All core features from [machina-exm/monograph](https://github.com/machina-exm/monograph) remain intact:
+## Core workspace foundations
 
 - **Shell & top-left corner** (`src/css/10-shell.css`, `src/css/12-corner.css`): flat opaque fields, hairlines, repositioned search/filter/new-session controls, Electron drag-region fixes.
-- **Sidebar** (`src/css/20-sidebar.css`, `src/modules/25-session-marks.js`): model logos per session row, shimmer + spinner for running sessions, unread dot.
+- **Sidebar** (`src/css/20-sidebar.css`, `src/modules/25-session-marks.js`): profile Bloub + name badges per session row, shimmer + spinner for running sessions, unread dot.
 - **Home & Agent surfaces** (`src/modules/30-home.js`, `src/modules/20-agent-panel.js`): greeting with custom name/avatar, quick actions, synced pinned/recent sessions, and right-hand Agent trace/todo/sub-agent panel.
 - **Turns & queued prompts** (`src/css/33-turns.css`, `src/plugin.js`, `src/machines/`): collapsible turn work summary (`Worked for … · N tool calls`), thinking rail, compaction note, scroll-stable folding, stale live-copy hiding, and queued prompt bubbles.
 - **Prompt box** (`src/css/40-composer.css`, `src/css/41-effort.css`): hairline composer, vendor logos, effort slider with model brand colour, approval mode chip, paperclip attach button.
-- **Appearance settings** (`src/modules/10-appearance.js`): Name, Picture, Greeting, Tool calls (`shown`/`hidden`), Density (`comfortable`/`compact`), Motion (`on`/`off`), stored per machine without editing Hermes' config.
+- **Appearance settings** (`src/modules/10-appearance.js`): Name, Picture, Greeting, Tool calls (`shown`/`hidden`), Thinking (`live`/`hidden`), Density (`comfortable`/`compact`), Chat style (`bubbles`/`editorial`), Reading width (`narrow`/`normal`/`wide`), Bot colour accent (`on`/`off`), and Motion (`on`/`off`), stored per machine without editing Hermes' config.
 
 ---
 
@@ -171,7 +172,7 @@ sh scripts/release-check.sh    # verify no personal paths/names/IDs leak into bu
 
 ## Credits & Licence
 
-- **Upstream Monograph:** originally created by [machina-exm/monograph](https://github.com/machina-exm/monograph) (MIT).
+- **Origin:** This project started as a fork of [machina-exm/monograph](https://github.com/machina-exm/monograph) (MIT) and continues independently with extended multi-profile, group chat, Bloub animation, Draft Card, and Generative UI capabilities.
 - **Bloub avatar engine:** [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) by Jérémy Perret (MIT).
 - **Model logos (`src/logos/*.svg`):** `@lobehub/icons-static-svg` (MIT).
 - **Service logos (`src/logos/services/`):** Simple Icons (CC0-1.0) and respective vendor marks (`services/index.json`).
