@@ -80,6 +80,7 @@ function applyConfig(current) {
   root.dataset.mgChat = current.chatStyle === 'editorial' ? 'editorial' : 'bubbles'
   root.dataset.mgBotAccent = current.botAccent === 'off' ? 'off' : 'on'
   root.dataset.mgMeasure = current.measure === 'narrow' || current.measure === 'wide' ? current.measure : 'normal'
+  root.dataset.mgTheme = current.theme === 'light' || current.theme === 'system' ? current.theme : 'dark'
 }
 
 function setConfig(patch) {
@@ -4119,6 +4120,7 @@ export default {
         delete root.dataset.mgChat
         delete root.dataset.mgBotAccent
         delete root.dataset.mgMeasure
+        delete root.dataset.mgTheme
         root.style.removeProperty('--mg-greeting')
         root.style.removeProperty('--mg-lights-x')
         root.style.removeProperty('--mg-lights-y')

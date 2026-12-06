@@ -53,10 +53,10 @@
 [data-role="assistant"] { background-color: transparent !important; box-shadow: none !important; }
 [data-role="assistant"] .aui-md {
   max-width: 44rem;
-  color: #e6e6e6;
+  color: var(--mg-prose, #e6e6e6);
   line-height: 1.58;
 }
-[data-role="assistant"] .aui-md :is(strong, b, h1, h2, h3, h4) { color: #f3f3f3; }
+[data-role="assistant"] .aui-md :is(strong, b, h1, h2, h3, h4) { color: var(--mg-text); }
 [data-role="assistant"] .aui-md p + p { margin-top: 10px; }
 [data-role="assistant"] .aui-md li + li { margin-top: 5px; }
 [data-role="assistant"] .aui-md :is(h2, h3, h4) { margin-top: 1.15em; margin-bottom: 0.4em; letter-spacing: -0.012em; }

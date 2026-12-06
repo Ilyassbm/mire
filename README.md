@@ -74,7 +74,7 @@ Powered by [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) (MIT):
 - **Draft & Approval Cards:** when a bot drafts outgoing X/Twitter posts, LinkedIn posts, emails, invoices, actions, Slack messages, or DMs inside a fenced ```` ```drafts ```` JSON block, Monograph renders them as a **horizontal snap-scroll carousel of review cards** directly in the thread — with platform icon, author & `@handle`, live character count (`280` for X), inline **Edit**, one-click **Copy**, and **Discard** / **Post (or Send / Approve)** pill buttons tinted with the active bot's Bloub colour.
 - **Session profile filter bar:** one-click Bloub pills at the top of the Sessions sidebar to filter conversations by profile (`All`, `Branco`, `Preto`, `Dex`, etc.).
 - **Live `@mention` autocomplete in group chats:** typing `@` in a group composer opens a keyboard-navigable (`↑`/`↓`, `Enter`/`Tab`, `Esc`) Bloub member picker right above the input.
-- **Floating `↓ Latest` jump pill, `Queued` prompt badge, Markdown export & "What's new":** quick return to the bottom of long threads, clear `Queued` badge on pending turns, and Command Palette actions for **Export conversation as Markdown** (copies + downloads `.md`) and **What's new in Monograph**.
+- **Floating `↓ Latest` jump pill, global `Working / Waiting` status pill, `Queued` prompt badge, Markdown export & "What's new":** quick return to the bottom of long threads, a top-bar pill (hidden at rest) showing active bots or pending approvals with one-click jump, clear `Queued` badge on pending turns, and Command Palette actions for **Export conversation as Markdown** (copies + downloads `.md`), **Cycle theme (Dark / Light / System)**, and **What's new in Monograph**.
 
 ### 9. Performance & developer tooling
 - Eliminated idle DOM churn and forced synchronous layouts across `bloub-bots`, `bot-panel`, and `35-usage-limits.js` (memoized render signatures, cached SVG sizes and scroll containers, single `<style id="bp-styles">` injection outside React render, background query polling disabled).
@@ -135,7 +135,7 @@ git pull
 - **Home & Agent surfaces** (`src/modules/30-home.js`, `src/modules/20-agent-panel.js`): greeting with custom name/avatar, quick actions, synced pinned/recent sessions, and right-hand Agent trace/todo/sub-agent panel.
 - **Turns & queued prompts** (`src/css/33-turns.css`, `src/plugin.js`, `src/machines/`): collapsible turn work summary (`Worked for … · N tool calls`), thinking rail, compaction note, scroll-stable folding, stale live-copy hiding, and queued prompt bubbles.
 - **Prompt box** (`src/css/40-composer.css`, `src/css/41-effort.css`): hairline composer, vendor logos, effort slider with model brand colour, approval mode chip, paperclip attach button.
-- **Appearance settings** (`src/modules/10-appearance.js`): Name, Picture, Greeting, Tool calls (`shown`/`hidden`), Thinking (`live`/`hidden`), Density (`comfortable`/`compact`), Chat style (`bubbles`/`editorial`), Reading width (`narrow`/`normal`/`wide`), Bot colour accent (`on`/`off`), and Motion (`on`/`off`), stored per machine without editing Hermes' config.
+- **Appearance settings** (`src/modules/10-appearance.js`): Name, Picture, Greeting, Tool calls (`shown`/`hidden`), Thinking (`live`/`hidden`), Theme (`dark`/`light`/`system`), Density (`comfortable`/`compact`), Chat style (`bubbles`/`editorial`), Reading width (`narrow`/`normal`/`wide`), Bot colour accent (`on`/`off`), and Motion (`on`/`off`), stored per machine without editing Hermes' config.
 
 ---
 

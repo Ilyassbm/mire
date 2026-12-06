@@ -254,7 +254,78 @@ MODULES.push({
       }
     }
 
-    const mo = new MutationObserver(scheduleJump)
+    // 1b. Global "Working / Waiting on you" status pill (hidden at rest)
+    const statusPill = document.createElement('button')
+    statusPill.id = 'mg-global-status'
+    statusPill.type = 'button'
+    statusPill.hidden = true
+    statusPill.innerHTML = '<span class="mg-gs-dot" aria-hidden="true"></span><span class="mg-gs-tx"></span>'
+    document.body.appendChild(statusPill)
+
+    let lastStatusTarget = null
+
+    const updateGlobalStatus = () => {
+      const approvals = [...document.querySelectorAll('[data-slot^="tool-approval"]')].filter(el => el.offsetParent)
+      const workingBots = [...document.querySelectorAll('[data-roster-key]')].filter(row =>
+        Boolean(row.querySelector('[data-hb-mood="work"], [data-hb-mood="think"], [role="status"][aria-label="Session running"]'))
+      )
+      const workingSessions = [...document.querySelectorAll('[data-slot="sidebar"] [data-working="true"]')]
+      const waitCount = approvals.length
+      const workCount = Math.max(workingBots.length, workingSessions.length)
+
+      if (!waitCount && !workCount) {
+        statusPill.hidden = true
+        lastStatusTarget = null
+        return
+      }
+
+      const parts = []
+
+      if (waitCount) {
+        parts.push(`${waitCount} waiting`)
+      }
+
+      if (workCount) {
+        parts.push(`${workCount} working`)
+      }
+
+      const tx = statusPill.querySelector('.mg-gs-tx')
+      const nextText = parts.join(' · ')
+
+      if (tx && tx.textContent !== nextText) {
+        tx.textContent = nextText
+      }
+
+      statusPill.dataset.kind = waitCount ? 'waiting' : 'working'
+      statusPill.title = waitCount ? 'Jump to pending approval' : 'Jump to active bot or session'
+      statusPill.hidden = false
+      lastStatusTarget = approvals[0] || workingBots[0] || workingSessions[0] || null
+    }
+
+    statusPill.onclick = () => {
+      if (!lastStatusTarget || !lastStatusTarget.isConnected) {
+        return
+      }
+
+      if (lastStatusTarget.matches?.('[data-slot^="tool-approval"]')) {
+        lastStatusTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      } else {
+        lastStatusTarget.click?.()
+      }
+    }
+
+    const statusIv = window.setInterval(() => {
+      if (!document.hidden) {
+        updateGlobalStatus()
+      }
+    }, 2000)
+
+    updateGlobalStatus()
+
+    const mo = new MutationObserver(() => {
+      scheduleJump()
+      updateGlobalStatus()
+    })
 
     mo.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('resize', scheduleJump, { passive: true })
@@ -262,6 +333,7 @@ MODULES.push({
 
     undo.push(() => {
       mo.disconnect()
+      window.clearInterval(statusIv)
       window.removeEventListener('resize', scheduleJump)
       currentViewport?.removeEventListener('scroll', scheduleJump)
 
@@ -270,6 +342,7 @@ MODULES.push({
       }
 
       btn.remove()
+      statusPill.remove()
       closeWhatsNew()
     })
 

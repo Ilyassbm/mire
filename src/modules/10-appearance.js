@@ -24,6 +24,7 @@ const apDefaults = () => ({
   measure: DEFAULTS.measure === 'narrow' || DEFAULTS.measure === 'wide' ? DEFAULTS.measure : 'normal',
   motion: DEFAULTS.motion === 'off' ? 'off' : 'on',
   name: typeof DEFAULTS.name === 'string' ? DEFAULTS.name : '',
+  theme: DEFAULTS.theme === 'light' || DEFAULTS.theme === 'system' ? DEFAULTS.theme : 'dark',
   thinking: DEFAULTS.thinking === 'line' ? 'line' : 'live',
   tools: DEFAULTS.tools === 'hidden' ? 'hidden' : 'shown'
 })
@@ -40,6 +41,7 @@ const apDensity = current => (current.density === 'compact' ? 'compact' : 'comfo
 const apChatStyle = current => (current.chatStyle === 'editorial' ? 'editorial' : 'bubbles')
 const apBotAccent = current => (current.botAccent === 'off' ? 'off' : 'on')
 const apMeasure = current => (current.measure === 'narrow' || current.measure === 'wide' ? current.measure : 'normal')
+const apTheme = current => (current.theme === 'light' || current.theme === 'system' ? current.theme : 'dark')
 const apPicture = current => (typeof current.avatar === 'string' && AP_PICTURE_URI.test(current.avatar) ? current.avatar : '')
 const apInitial = current => Array.from(String(current.name ?? '').trim())[0]?.toLocaleUpperCase() ?? ''
 
@@ -433,6 +435,21 @@ function AppearancePage() {
           }),
           jsx(ApRow, {
             action: jsx(ApChoice, {
+              label: 'Theme',
+              onChange: id => setConfig({ theme: id === 'light' || id === 'system' ? id : 'dark' }),
+              options: [
+                { id: 'dark', label: 'Dark' },
+                { id: 'light', label: 'Light' },
+                { id: 'system', label: 'System' }
+              ],
+              value: apTheme(current)
+            }),
+            description: 'Switch Monograph between Dark, Light, and System appearance.',
+            id: 'monograph-theme',
+            title: 'Theme'
+          }),
+          jsx(ApRow, {
+            action: jsx(ApChoice, {
               label: 'Chat style',
               onChange: id => setConfig({ chatStyle: id === 'editorial' ? 'editorial' : 'bubbles' }),
               options: [
@@ -550,6 +567,21 @@ MODULES.push({
         keywords: ['monograph', 'bot', 'accent', 'color', 'colour', 'tint', 'bubble'],
         label: 'Toggle bot colour accent',
         run: () => setConfig({ botAccent: apBotAccent(getConfig()) === 'on' ? 'off' : 'on' })
+      })
+
+      add({
+        detail: () => apTheme(getConfig()),
+        detailVariant: 'state',
+        id: 'monograph-cycle-theme',
+        keepOpen: true,
+        keywords: ['monograph', 'theme', 'dark', 'light', 'system', 'appearance'],
+        label: 'Cycle theme (Dark / Light / System)',
+        run: () => {
+          const cur = apTheme(getConfig())
+          const next = cur === 'dark' ? 'light' : cur === 'light' ? 'system' : 'dark'
+
+          setConfig({ theme: next })
+        }
       })
 
       // Hermes has no app action for a plugin's settings page, but it builds

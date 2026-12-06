@@ -30,6 +30,7 @@
        --mg-text-4   4.0 /  3.7 /  3.4 /  3.2   decoration, disabled controls
                                                  and icons (3:1) only, never text */
   --mg-text: #ededed;
+  --mg-prose: #e6e6e6;
   --mg-text-2: #b0b0b0;
   --mg-text-3: #8e8e8e;
   --mg-text-4: #707070;
@@ -79,6 +80,56 @@
   --mg-dur-1: 120ms;
   --mg-dur-2: 200ms;
   --mg-dur-3: 320ms;
+}
+
+/* Light theme tokens (explicit Light or System when OS is light) */
+:root[data-mg-theme="light"] {
+  color-scheme: light;
+  --mg-canvas: #f4f4f6;
+  --mg-surface: #fafafa;
+  --mg-raised: #ffffff;
+  --mg-raised-2: #ececef;
+  --mg-well: #f1f1f4;
+  --mg-hairline: rgba(0, 0, 0, 0.08);
+  --mg-hairline-strong: rgba(0, 0, 0, 0.13);
+  --mg-hairline-bold: rgba(0, 0, 0, 0.22);
+  --mg-hover: rgba(0, 0, 0, 0.04);
+  --mg-active: rgba(0, 0, 0, 0.075);
+  --mg-press: rgba(0, 0, 0, 0.11);
+  --mg-text: #161618;
+  --mg-prose: #26262a;
+  --mg-text-2: #52525b;
+  --mg-text-3: #71717a;
+  --mg-text-4: #a1a1aa;
+  --mg-primary: #161618;
+  --mg-on-primary: #ffffff;
+  --mg-selection: rgba(0, 0, 0, 0.14);
+  --mg-primary-hover: #2c2c30;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-mg-theme="system"] {
+    color-scheme: light;
+    --mg-canvas: #f4f4f6;
+    --mg-surface: #fafafa;
+    --mg-raised: #ffffff;
+    --mg-raised-2: #ececef;
+    --mg-well: #f1f1f4;
+    --mg-hairline: rgba(0, 0, 0, 0.08);
+    --mg-hairline-strong: rgba(0, 0, 0, 0.13);
+    --mg-hairline-bold: rgba(0, 0, 0, 0.22);
+    --mg-hover: rgba(0, 0, 0, 0.04);
+    --mg-active: rgba(0, 0, 0, 0.075);
+    --mg-press: rgba(0, 0, 0, 0.11);
+    --mg-text: #161618;
+    --mg-prose: #26262a;
+    --mg-text-2: #52525b;
+    --mg-text-3: #71717a;
+    --mg-text-4: #a1a1aa;
+    --mg-primary: #161618;
+    --mg-on-primary: #ffffff;
+    --mg-selection: rgba(0, 0, 0, 0.14);
+    --mg-primary-hover: #2c2c30;
+  }
 }
 
 /* Hermes' own palette, held to grayscale. The theme seeds and the colours

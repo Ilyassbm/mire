@@ -372,11 +372,11 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
   padding-top: 8px !important; padding-bottom: 8px !important;
 }
 [data-room-message="member"] [data-selectable-text] {
-  color: #e6e6e6;
+  color: var(--mg-prose, #e6e6e6);
   line-height: 1.56;
   max-width: 44rem;
 }
-[data-room-message="member"] [data-selectable-text] :is(strong, b, h1, h2, h3, h4) { color: #f3f3f3; }
+[data-room-message="member"] [data-selectable-text] :is(strong, b, h1, h2, h3, h4) { color: var(--mg-text); }
 [data-room-message="member"] [data-selectable-text] p + p { margin-top: 9px; }
 [data-room-message="member"] [data-selectable-text] li + li { margin-top: 4px; }
 :root[data-mg-bot-accent="on"] [data-room-message="member"] .font-semibold {

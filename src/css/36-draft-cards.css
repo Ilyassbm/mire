@@ -116,7 +116,7 @@
   flex: 1;
   font-size: 13.5px;
   line-height: 1.5;
-  color: #e8e8e8;
+  color: var(--mg-prose, #e8e8e8);
   white-space: pre-wrap;
   word-break: break-word;
 }
