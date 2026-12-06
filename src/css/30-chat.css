@@ -73,13 +73,13 @@
   padding: 9px 13px;
   border-radius: 14px;
 }
-/* Generative UI boards: keep full column width and colour fidelity */
+/* Generative UI boards & wide blocks: full width without :has() streaming invalidation */
 [data-role="assistant"] .hb-blocks {
   width: 100%;
   max-width: 100%;
   filter: none !important;
 }
-:root[data-mg-chat="bubbles"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md:has(.hb-blocks) {
+:root[data-mg-chat="bubbles"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md[data-mg-wide="1"] {
   width: 100%;
   max-width: 100%;
 }

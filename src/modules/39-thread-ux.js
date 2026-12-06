@@ -179,21 +179,49 @@ function exportActiveThreadMarkdown() {
 }
 
 function findActiveScrollViewport() {
-  const groupWs = [...document.querySelectorAll('[data-bb-group-workspace]')].find(el => el.offsetParent)
+  const groupScroller = document.querySelector('[data-bb-group-scroller]')
 
-  if (groupWs) {
-    const scroller = groupWs.querySelector(':scope > div:has([data-room-message])')
+  if (groupScroller && groupScroller.offsetParent) {
+    return groupScroller
+  }
 
-    if (scroller && scroller.offsetParent) {
-      return scroller
+  const focused = sdk.host?.state?.focusedStoredSessionId?.get?.()
+
+  if (focused) {
+    const match = document.querySelector(`[data-composer-target="tile:${CSS.escape(String(focused))}"] [data-slot="aui_thread-viewport"]`)
+
+    if (match) {
+      return match
     }
   }
 
-  const viewports = [...document.querySelectorAll('[data-slot="aui_thread-viewport"]')].filter(
-    el => el.offsetParent && !el.closest('[inert], [aria-hidden="true"]:not([data-aria-hidden])')
-  )
+  const viewports = document.querySelectorAll('[data-slot="aui_thread-viewport"]')
 
-  return viewports[0] || null
+  for (const el of viewports) {
+    if (el.offsetParent && !el.closest('[inert], [aria-hidden="true"]:not([data-aria-hidden])')) {
+      return el
+    }
+  }
+
+  return null
+}
+
+function uxMutationTouchesChrome(records) {
+  for (const record of records) {
+    const target = record.target?.nodeType === 1 ? record.target : record.target?.parentElement
+
+    if (!target || !target.closest('[data-slot="thread"], [data-bb-group-scroller], svg[data-bloub], #mf-live')) {
+      return true
+    }
+
+    for (const node of record.addedNodes) {
+      if (node.nodeType === 1 && (node.getAttribute?.('data-slot')?.startsWith('tool-approval') || node.querySelector?.('[data-slot="tool-approval"], [data-slot="tool-approval-card"]'))) {
+        return true
+      }
+    }
+  }
+
+  return false
 }
 
 MODULES.push({
@@ -212,37 +240,81 @@ MODULES.push({
 
     let currentViewport = null
     let raf = 0
+    let lastShown = false
+    let lastLeft = ''
+    let lastTop = ''
 
-    const updateJump = () => {
+    const updateJump = (recheckViewport = false) => {
       raf = 0
-      const vp = findActiveScrollViewport()
+      const vp = !recheckViewport && currentViewport?.isConnected ? currentViewport : findActiveScrollViewport()
 
       if (vp !== currentViewport) {
-        currentViewport?.removeEventListener('scroll', scheduleJump)
+        currentViewport?.removeEventListener('scroll', onViewportScroll)
         currentViewport = vp
-        currentViewport?.addEventListener('scroll', scheduleJump, { passive: true })
+        currentViewport?.addEventListener('scroll', onViewportScroll, { passive: true })
       }
 
       if (!vp) {
-        btn.dataset.visible = '0'
+        if (lastShown) {
+          lastShown = false
+          btn.dataset.visible = '0'
+        }
+
         return
       }
 
       const dist = vp.scrollHeight - vp.scrollTop - vp.clientHeight
+      const show = dist > 220
+
+      if (!show) {
+        if (lastShown) {
+          lastShown = false
+          btn.dataset.visible = '0'
+        }
+
+        return
+      }
+
+      // Only read getBoundingClientRect when the pill actually needs to be shown
       const rect = vp.getBoundingClientRect()
-      const show = dist > 220 && rect.height > 180 && rect.width > 200
 
-      btn.dataset.visible = show ? '1' : '0'
+      if (rect.height <= 180 || rect.width <= 200) {
+        if (lastShown) {
+          lastShown = false
+          btn.dataset.visible = '0'
+        }
 
-      if (show) {
-        btn.style.left = `${Math.round(rect.left + rect.width / 2)}px`
-        btn.style.top = `${Math.round(Math.max(64, rect.bottom - 44))}px`
+        return
+      }
+
+      const nextLeft = `${Math.round(rect.left + rect.width / 2)}px`
+      const nextTop = `${Math.round(Math.max(64, rect.bottom - 44))}px`
+
+      if (nextLeft !== lastLeft) {
+        lastLeft = nextLeft
+        btn.style.left = nextLeft
+      }
+
+      if (nextTop !== lastTop) {
+        lastTop = nextTop
+        btn.style.top = nextTop
+      }
+
+      if (!lastShown) {
+        lastShown = true
+        btn.dataset.visible = '1'
+      }
+    }
+
+    const onViewportScroll = () => {
+      if (!raf) {
+        raf = window.requestAnimationFrame(() => updateJump(false))
       }
     }
 
     const scheduleJump = () => {
       if (!raf) {
-        raf = window.requestAnimationFrame(updateJump)
+        raf = window.requestAnimationFrame(() => updateJump(true))
       }
     }
 
@@ -467,28 +539,49 @@ MODULES.push({
       }
     }
 
+    let statusTimer = 0
+    const scheduleStatus = () => {
+      if (statusTimer || document.hidden) {
+        return
+      }
+
+      statusTimer = window.setTimeout(() => {
+        statusTimer = 0
+        updateGlobalStatus()
+      }, 450)
+    }
+
     const statusIv = window.setInterval(() => {
       if (!document.hidden) {
         updateGlobalStatus()
       }
-    }, 2000)
+    }, 5000)
 
     updateGlobalStatus()
 
-    const mo = new MutationObserver(() => {
+    const mo = new MutationObserver(records => {
+      if (!uxMutationTouchesChrome(records)) {
+        return
+      }
+
       scheduleJump()
-      updateGlobalStatus()
+      scheduleStatus()
     })
 
     mo.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('resize', scheduleJump, { passive: true })
+    const unsubSession = sdk.host?.state?.focusedStoredSessionId?.listen?.(scheduleJump)
+    const unsubBusy = sdk.host?.state?.busy?.listen?.(scheduleStatus)
     scheduleJump()
 
     undo.push(() => {
       mo.disconnect()
       window.clearInterval(statusIv)
+      window.clearTimeout(statusTimer)
       window.removeEventListener('resize', scheduleJump)
-      currentViewport?.removeEventListener('scroll', scheduleJump)
+      currentViewport?.removeEventListener('scroll', onViewportScroll)
+      unsubSession?.()
+      unsubBusy?.()
 
       if (raf) {
         window.cancelAnimationFrame(raf)

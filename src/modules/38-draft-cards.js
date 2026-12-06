@@ -356,7 +356,16 @@ function buildDraftCard(card) {
 }
 
 function upgradeDraftBlocks() {
-  const codeNodes = document.querySelectorAll('[data-role="assistant"] code, [data-room-message="member"] code')
+  // Tag wide Generative UI boards without CSS :has() invalidation during streaming
+  for (const board of document.querySelectorAll('.hb-blocks')) {
+    const md = board.closest('.aui-md')
+
+    if (md && md.dataset.mgWide !== '1') {
+      md.dataset.mgWide = '1'
+    }
+  }
+
+  const codeNodes = document.querySelectorAll('[data-role="assistant"] code[class*="language-draft"], [data-room-message="member"] code[class*="language-draft"]')
 
   for (const code of codeNodes) {
     if (!DRAFT_LANG_RE.test(code.className || '')) {
@@ -378,6 +387,12 @@ function upgradeDraftBlocks() {
     host.dataset.mgDraftDone = '1'
     host.dataset.mgDraftSrc = '1'
 
+    const md = host.closest('.aui-md')
+
+    if (md) {
+      md.dataset.mgWide = '1'
+    }
+
     const rail = document.createElement('div')
     rail.className = 'mg-draft-rail'
     rail.setAttribute('role', 'region')
@@ -391,19 +406,42 @@ function upgradeDraftBlocks() {
   }
 }
 
+function draftMutationRelevant(records) {
+  for (const record of records) {
+    for (const node of record.addedNodes) {
+      if (node.nodeType !== 1) {
+        continue
+      }
+
+      const tag = node.tagName
+
+      if (
+        tag === 'CODE' ||
+        tag === 'PRE' ||
+        node.classList?.contains('hb-blocks') ||
+        node.querySelector?.('code[class*="language-draft"], .hb-blocks')
+      ) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
 MODULES.push({
   id: 'draft-cards',
   start() {
     let timer = 0
-    const schedule = () => {
-      if (timer) {
+    const schedule = records => {
+      if (timer || !draftMutationRelevant(records)) {
         return
       }
 
       timer = window.setTimeout(() => {
         timer = 0
         upgradeDraftBlocks()
-      }, 120)
+      }, 140)
     }
 
     const observer = new MutationObserver(schedule)
@@ -418,6 +456,9 @@ MODULES.push({
       document.querySelectorAll('[data-mg-draft-src]').forEach(node => {
         delete node.dataset.mgDraftSrc
         delete node.dataset.mgDraftDone
+      })
+      document.querySelectorAll('[data-mg-wide]').forEach(node => {
+        delete node.dataset.mgWide
       })
     }
   }

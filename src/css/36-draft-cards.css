@@ -209,8 +209,4 @@
 }
 .mg-draft-undo:hover { color: var(--mg-text); }
 
-/* Keep draft carousels full-width even inside assistant bubbles */
-:root[data-mg-chat="bubbles"] [data-role="assistant"] [data-slot="aui_assistant-message-content"] > .aui-md:has(.mg-draft-rail) {
-  width: 100%;
-  max-width: 100%;
-}
+/* Wide draft carousels expand cleanly via data-mg-wide="1" (set in 38-draft-cards.js, zero :has() cost) */

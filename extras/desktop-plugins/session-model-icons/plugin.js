@@ -52,7 +52,7 @@ async function flush() {
   for (const [id, [res, rej]] of batch) {
     // failure (e.g. a bot profile focused): reject so the row keeps its last logo/preview and retries
     if (data) res(data[id] || null); else { cache.delete(id); rej(new Error('previews unavailable')) }
-    setTimeout(() => cache.delete(id), 20000)
+    setTimeout(() => cache.delete(id), 120000)
   }
 }
 function invalidate() { cache.clear() }
@@ -197,9 +197,13 @@ function leaveCapabilities() {
   host.navigate('/')
 }
 
+let lastOnCapState = null
 function syncCapabilitiesBack() {
   trackRoute()
   const onCap = isCapabilitiesRoute()
+  const pillExists = Boolean(document.getElementById('mf-conn-back'))
+  if (lastOnCapState === onCap && (!onCap || pillExists)) return
+  lastOnCapState = onCap
   const conn = document.querySelector('#mf-footer .mf-conn')
   if (conn) {
     conn.toggleAttribute('data-active', onCap)
@@ -281,6 +285,7 @@ function clearFolderAvs() {
 }
 
 let activeProfileFilter = '' // '' = all profiles
+let hadActiveProfileFilter = false
 let filterAvCleanups = []
 let lastFilterSig = ''
 
@@ -290,20 +295,23 @@ function clearFilterAvs() {
 }
 
 function applyProfileFilter() {
+  // O(1) fast-path when "All" is selected and no rows were hidden
+  if (!activeProfileFilter && !hadActiveProfileFilter) return
+  hadActiveProfileFilter = Boolean(activeProfileFilter)
   for (const lead of document.querySelectorAll('[data-slot="sidebar"] [data-mf-sid][data-model-icon]')) {
     const row = lead.closest('.row-hover')
     if (!row) continue
     const outer = row.closest('li') || row
     const prof = lead.getAttribute('data-model-icon') || 'default'
     const hide = Boolean(activeProfileFilter && prof !== activeProfileFilter)
-    if (hide) outer.setAttribute('data-mf-filtered', '1')
-    else outer.removeAttribute('data-mf-filtered')
+    if (hide) { if (outer.getAttribute('data-mf-filtered') !== '1') outer.setAttribute('data-mf-filtered', '1') }
+    else if (outer.hasAttribute('data-mf-filtered')) outer.removeAttribute('data-mf-filtered')
   }
   for (const frow of document.querySelectorAll('#mf-folders .mf-srow')) {
     const prof = frow.getAttribute('data-mf-prof') || 'default'
     const hide = Boolean(activeProfileFilter && prof !== activeProfileFilter)
-    if (hide) frow.setAttribute('data-mf-filtered', '1')
-    else frow.removeAttribute('data-mf-filtered')
+    if (hide) { if (frow.getAttribute('data-mf-filtered') !== '1') frow.setAttribute('data-mf-filtered', '1') }
+    else if (frow.hasAttribute('data-mf-filtered')) frow.removeAttribute('data-mf-filtered')
   }
 }
 
@@ -559,11 +567,11 @@ function ModelLead(props) {
   const q = useQuery({
     queryKey: [ID, sessionId],
     queryFn: () => load(sessionId),
-    refetchInterval: 30000,
+    refetchInterval: false,
     refetchIntervalInBackground: false,
-    staleTime: 25000,
-    retry: 2,
-    retryDelay: 4000,
+    staleTime: 120000,
+    retry: 1,
+    retryDelay: 5000,
   })
   const data = q.data
   const preview = data?.preview || ''
@@ -593,6 +601,8 @@ function ModelLead(props) {
       }
     }
     sync()
+    // Only attach a MutationObserver when the row actually lives inside a folder (eliminates ~60+ observers)
+    if (!inFolder) return () => { outer.style.display = '' }
     const mo = new MutationObserver(sync)
     mo.observe(row, { attributes: true, attributeFilter: ['data-working'] })
     return () => { mo.disconnect(); outer.style.display = '' }
@@ -612,9 +622,9 @@ function ModelLead(props) {
       }
     }
     apply()
-    const mo = new MutationObserver(apply)
-    mo.observe(row, { subtree: true, childList: true, characterData: true })
-    return () => mo.disconnect()
+    // Single delayed pass catches late React metadata mount without holding a permanent subtree observer per row
+    const tid = setTimeout(apply, 180)
+    return () => clearTimeout(tid)
   }, [preview])
 
   useEffect(() => {
@@ -679,7 +689,7 @@ export default {
   name: 'Session Model Icons',
   register(ctx) {
     ctxRef = ctx
-    const iv = setInterval(() => { if (!document.hidden) invalidate() }, 60000)
+    const iv = setInterval(() => { if (!document.hidden) invalidate() }, 180000)
     ctx.onDispose(() => clearInterval(iv))
     // Remove white marks injected by the previous version of this plugin.
     document.querySelectorAll('svg[data-model-icon]').forEach(n => n.remove())
@@ -698,7 +708,7 @@ export default {
       } catch {}
     }
     hydrate()
-    const hv = setInterval(() => { if (!document.hidden) hydrate() }, 60000)
+    const hv = setInterval(() => { if (!document.hidden) hydrate() }, 180000)
     ctx.onDispose(() => clearInterval(hv))
     let q = false
     const tick = () => { renderFooter(); syncCapabilitiesBack(); renderGateway(); renderFolderBtn(); if (!document.getElementById('mf-folders') || document.getElementById('mf-folders').nextElementSibling !== document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')) renderFolders(); renderProfileFilter() }
@@ -718,7 +728,7 @@ export default {
       host.state.gateway?.listen?.(() => { if (host.state.gateway?.get?.() === 'open') void refreshSessionProfiles(true) }),
       host.state.focusedStoredSessionId?.listen?.(() => syncCapabilitiesBack())
     ].filter(Boolean)
-    const pv = setInterval(() => { if (!document.hidden) void refreshSessionProfiles(false) }, 45000)
+    const pv = setInterval(() => { if (!document.hidden) void refreshSessionProfiles(false) }, 180000)
     const onCtx = e => {
       const sb = e.target.closest?.('[data-slot="sidebar"]')
       if (!sb) return

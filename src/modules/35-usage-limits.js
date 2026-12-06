@@ -822,7 +822,7 @@ MODULES.push({
       if (!document.hidden && groups.length) {
         render()
       }
-    }, 3_000)
+    }, 10_000)
 
     pollTimer = window.setInterval(() => {
       if (!document.hidden) {
