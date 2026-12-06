@@ -655,7 +655,13 @@ function renderPill() {
 let mascot = null
 function tabs() {
   const all = [...document.querySelectorAll('[data-tree-tab]')]
-  return { sessions: all.find(t => t.getAttribute('aria-label') === 'Sessions'), bots: all.find(t => t.getAttribute('aria-label') === 'Bots') }
+  const bots =
+    all.find(t => (t.getAttribute('data-pane-tab-id') || '').includes('bots')) ||
+    all.find(t => /bots/i.test(t.getAttribute('aria-label') || ''))
+  const sessions =
+    all.find(t => t !== bots && /(session|chat)/i.test(t.getAttribute('data-pane-tab-id') || '')) ||
+    all.find(t => t !== bots && /session/i.test(t.getAttribute('aria-label') || ''))
+  return { sessions, bots }
 }
 // Own collapse button inside the sidebar zone (absolute, so it never drifts);
 // it triggers the native "Hide sidebar" button, which stays hidden.
@@ -693,10 +699,23 @@ function placeCollapse() {
     zone.toggleAttribute('data-bb-collapsed', zone.getBoundingClientRect().width < 120)
   }
 }
+function findRosterAddButtons() {
+  const out = [...document.querySelectorAll('button[aria-label="New bot or group chat"]')]
+  if (out.length) return out
+  for (const roster of document.querySelectorAll('[data-slot="bots-roster"]')) {
+    const scope = roster.parentElement
+    if (!scope) continue
+    for (const b of scope.querySelectorAll('button')) {
+      if (roster.contains(b)) continue
+      if (b.querySelector('.codicon-add')) out.push(b)
+    }
+  }
+  return out
+}
 // Bots roster: right-click on empty space opens the native "+" menu at the cursor
 function visibleAdd() {
   // Inactive tabs (Bots while in Sessions) stay mounted but inert/aria-hidden.
-  for (const b of document.querySelectorAll('button[aria-label="New bot or group chat"]')) {
+  for (const b of findRosterAddButtons()) {
     if (!b.isConnected || b.closest('[inert], [aria-hidden="true"]')) continue
     const host = b.closest('[data-tree-group]')
     if (host) return { add: b, host }
@@ -965,11 +984,16 @@ function findRosterGroupRows(list) {
   for (const btn of list.querySelectorAll('button')) {
     if (btn.id === 'bb-hero' || btn.closest('#bb-pinned-bar') || btn.hasAttribute('data-roster-key')) continue
     if (btn.hasAttribute('data-bb-group-act')) continue
+    const titleEl = btn.querySelector('.truncate.font-medium')
+    if (!titleEl) continue
+    const isTagged = btn.hasAttribute('data-bb-group-row')
     const hasOrg = Boolean(btn.querySelector('.codicon-organization'))
     const hasStack = Boolean(btn.querySelector('[data-avatar-stack]'))
-    if (!hasOrg && !hasStack) continue
-    const titleEl = btn.querySelector('.truncate.font-medium')
-    const rawName = btn.getAttribute('data-bb-group-name') || titleEl?.textContent?.trim() || ''
+    // Hermes' GroupRow with a custom room.image replaces .codicon-organization with an <img>
+    // while keeping draggable="true" and no data-roster-key (only BotRow and GroupRow are draggable).
+    const isDraggableGroup = btn.getAttribute('draggable') === 'true'
+    if (!isTagged && !hasOrg && !hasStack && !isDraggableGroup) continue
+    const rawName = btn.getAttribute('data-bb-group-name') || titleEl.textContent?.trim() || ''
     if (!rawName) continue
     __set(btn, 'data-bb-group-row', '')
     __set(btn, 'data-bb-group-name', rawName)
@@ -1085,11 +1109,13 @@ function renderGroups() {
   const list = heroListEl && heroListEl.isConnected ? heroListEl : document.querySelector('[data-slot="bots-roster"]')
   if (!list) return
   const rows = findRosterGroupRows(list)
+  const activePinnedNodes = new Set()
   for (const { btn, name, titleEl } of rows) {
     const pref = getGroupPref(name)
     const display = pref.title || name
     if (titleEl && titleEl.textContent !== display) titleEl.textContent = display
     btn.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
+    if (pref.pinned) activePinnedNodes.add(btn)
     // Only hide the immediate wrapper if it wraps THIS group row alone (never the shared roster grid!)
     const wrap = btn.parentElement
     if (
@@ -1100,6 +1126,7 @@ function renderGroups() {
       wrap.querySelectorAll('[data-bb-group-row]').length === 1
     ) {
       wrap.toggleAttribute('data-bb-group-pinned-src', Boolean(pref.pinned))
+      if (pref.pinned) activePinnedNodes.add(wrap)
     }
     const members = readGroupMembers(btn)
     // Upgrade the left icon slot to a 46px 2x2 Bloub cluster (or custom photo/badge)
@@ -1135,6 +1162,10 @@ function renderGroups() {
     }
     pin.toggleAttribute('data-bb-on', Boolean(pref.pinned))
     pin.title = pref.pinned ? 'Unpin group' : 'Pin group to top'
+  }
+  // Safety net: never leave any orphan element stuck hidden with data-bb-group-pinned-src
+  for (const el of list.querySelectorAll('[data-bb-group-pinned-src]')) {
+    if (!activePinnedNodes.has(el)) el.removeAttribute('data-bb-group-pinned-src')
   }
 }
 
@@ -1816,8 +1847,8 @@ function renderHero() {
     paintGroupAvatar(tile.querySelector('.bb-pg-face'), holder, { name: g.name, members: readGroupMembers(g.btn), size: 62, pref })
   }
 
-  // header: tag it for styling
-  const add = [...document.querySelectorAll('button[aria-label="New bot or group chat"]')].find(b => b.offsetParent)
+  // header: tag it for styling (locale-independent)
+  const add = findRosterAddButtons().find(b => b.offsetParent)
   __set(add?.parentElement?.parentElement, 'data-bb-roster-head')
 }
 

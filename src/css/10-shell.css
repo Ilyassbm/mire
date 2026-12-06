@@ -111,10 +111,12 @@
 /* Long tab titles end in an ellipsis instead of a hard cut */
 [data-tree-tab] .truncate { text-overflow: ellipsis !important; }
 
-/* Top-right: hide settings + layout editor. Both stay reachable: Settings from
-   the surfaces menu and ⌘,; the layout editor from ⌘K ("Toggle layout edit
-   mode") and ⌘⇧\. */
-button[aria-label="Open settings"], button[aria-label="Layout editor"] { display: none !important; }
+/* Top-right / top-left: hide settings + layout editor in every locale. Both
+   stay reachable: Settings from the surfaces menu and ⌘,; the layout editor
+   from ⌘K ("Toggle layout edit mode") and ⌘⇧\. */
+button[aria-label="Open settings"],
+button[aria-label="Layout editor"],
+[data-titlebar-cluster] button:has(.codicon-settings-gear, .codicon-layout) { display: none !important; }
 /* Advanced mode keeps two more of Hermes' buttons in that cluster, HUD mode
    and Swap sidebar sides. The surfaces button holds the corner (14-surfaces.css),
    so the cluster steps left of it, onto the same line, with the corner row's
