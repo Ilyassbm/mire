@@ -1,0 +1,282 @@
+/* ─────────────────────────────────────────────────────────────
+   Ask Clarifying Questions — Focus Stepper (Proposal C)
+   Transforms Hermes' native [data-clarify-batch] and
+   [data-clarify-settled] cards into a calm, single-step-at-a-time
+   Monograph stepper with keyboard badges, bot-accent selection,
+   auto-advance on single-select, and a compact answered rail.
+   Zero :has() selectors; all state hooks are data-mg-* attributes.
+   ───────────────────────────────────────────────────────────── */
+
+/* ── Live card shell ── */
+form[data-clarify-batch] {
+  gap: 0 !important;
+  margin: 10px 0 !important;
+  border-radius: 16px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  overflow: hidden !important;
+  box-shadow: none !important;
+}
+form[data-clarify-batch] > [data-slot="clarify-inline"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+/* Hide Hermes' tiny redundant top progress/icon line once our stepper header mounts */
+form[data-clarify-batch][data-mg-cs-ready="1"] > [data-slot="clarify-inline"] > [data-mg-cs-native-head="1"] {
+  display: none !important;
+}
+
+/* ── Stepper top header bar (.mg-cs-bar) ── */
+.mg-cs-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  background: var(--mg-well);
+  border-bottom: 1px solid var(--mg-hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mg-cs-bar::-webkit-scrollbar { display: none; }
+
+.mg-cs-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 6px;
+  border-radius: 9999px;
+  border: 1px solid var(--mg-hairline);
+  background: transparent;
+  color: var(--mg-text-2);
+  font-family: var(--mg-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 180px;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-cs-tab:hover { background: var(--mg-hover); color: var(--mg-text); }
+.mg-cs-tab[data-mg-cs-active="1"] {
+  background: var(--mg-raised-2);
+  border-color: var(--mg-hairline-bold);
+  color: var(--mg-text);
+}
+.mg-cs-tab-num {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 9999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--mg-raised-2);
+  color: var(--mg-text-3);
+}
+.mg-cs-tab[data-mg-cs-done="1"] .mg-cs-tab-num {
+  background: var(--mg-bot-accent, var(--mg-primary));
+  color: var(--mg-bot-accent-fg, var(--mg-on-primary));
+}
+.mg-cs-tab-tx {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mg-cs-count {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--mg-text-3);
+  padding-left: 8px;
+}
+
+/* ── Active question block ── */
+form[data-clarify-batch][data-mg-cs-multi="1"] [data-clarify-batch-question]:not([data-mg-cs-active="1"]) {
+  display: none !important;
+}
+form[data-clarify-batch] [data-clarify-batch-question] {
+  padding: 16px 16px 14px !important;
+  gap: 12px !important;
+}
+form[data-clarify-batch] [data-clarify-batch-question] > div:first-child {
+  align-items: baseline !important;
+  gap: 10px !important;
+}
+form[data-clarify-batch] [data-clarify-batch-question] > div:first-child > span:first-child {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.012em;
+  line-height: 1.4 !important;
+  color: var(--mg-text) !important;
+}
+form[data-clarify-batch] [data-clarify-select-mode] {
+  border-radius: 9999px !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  background: var(--mg-raised-2) !important;
+  color: var(--mg-text-3) !important;
+  border: 1px solid var(--mg-hairline);
+}
+
+/* ── Choice rows ── */
+form[data-clarify-batch] [role="group"] {
+  gap: 7px !important;
+}
+form[data-clarify-batch] button[data-choice],
+form[data-clarify-batch] [data-mg-cs-other="1"] {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 9px 12px !important;
+  border-radius: 11px !important;
+  border: 1px solid var(--mg-hairline) !important;
+  background: transparent !important;
+  color: var(--mg-prose, var(--mg-text)) !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+form[data-clarify-batch] button[data-choice]:hover,
+form[data-clarify-batch] button[data-choice][data-highlighted],
+form[data-clarify-batch] [data-mg-cs-other="1"]:hover,
+form[data-clarify-batch] [data-mg-cs-other="1"][data-highlighted] {
+  background: var(--mg-hover) !important;
+  border-color: var(--mg-hairline-strong) !important;
+  color: var(--mg-text) !important;
+}
+form[data-clarify-batch] button[data-choice]:active {
+  transform: scale(0.99);
+}
+form[data-clarify-batch] button[data-choice][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 13%, var(--mg-raised)) !important;
+  border-color: color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 58%, var(--mg-hairline-strong)) !important;
+  color: var(--mg-text) !important;
+}
+form[data-clarify-batch] button[data-choice][aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mg-bot-accent-dot, var(--mg-text));
+}
+
+/* Keyboard badge (A/B/C) inside option row */
+form[data-clarify-batch] [data-slot="kbd"] {
+  width: 21px !important;
+  height: 21px !important;
+  min-width: 21px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  background: var(--mg-raised-2) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  color: var(--mg-text-2) !important;
+  box-shadow: none !important;
+  margin-top: 0 !important;
+}
+form[data-clarify-batch] button[data-choice][aria-pressed="true"] [data-slot="kbd"] {
+  background: var(--mg-bot-accent, var(--mg-primary)) !important;
+  border-color: transparent !important;
+  color: var(--mg-bot-accent-fg, var(--mg-on-primary)) !important;
+}
+
+/* Free-text "Other" input */
+form[data-clarify-batch] [data-mg-cs-other="1"] {
+  background: var(--mg-well) !important;
+  padding: 6px 10px 6px 12px !important;
+}
+form[data-clarify-batch] [data-mg-cs-other="1"]:focus-within {
+  border-color: color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 60%, var(--mg-hairline-bold)) !important;
+}
+form[data-clarify-batch] [data-mg-cs-other="1"] textarea,
+form[data-clarify-batch] [data-clarify-batch-question] > textarea {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--mg-text) !important;
+  font-size: 13px !important;
+  padding: 3px 2px !important;
+}
+form[data-clarify-batch] [data-clarify-batch-question] > textarea {
+  background: var(--mg-well) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  border-radius: 11px !important;
+  padding: 9px 12px !important;
+}
+
+/* ── Footer bar (Prev + Skip on left, Next / Confirm on right) ── */
+form[data-clarify-batch] > [data-mg-cs-foot="1"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  padding: 10px 14px !important;
+  border-top: 1px solid var(--mg-hairline) !important;
+  background: var(--mg-raised) !important;
+}
+form[data-clarify-batch] > [data-mg-cs-foot="1"] [hidden] {
+  display: none !important;
+}
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button {
+  height: 30px !important;
+  padding: 0 13px !important;
+  border-radius: 9999px !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), filter var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button:active { transform: scale(0.97); }
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="button"] {
+  background: var(--mg-raised-2) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  color: var(--mg-text-2) !important;
+}
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="button"]:hover {
+  background: var(--mg-active) !important;
+  color: var(--mg-text) !important;
+}
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="submit"],
+.mg-cs-next-btn {
+  margin-left: auto !important;
+  background: var(--mg-bot-accent, var(--mg-primary)) !important;
+  border: 1px solid transparent !important;
+  color: var(--mg-bot-accent-fg, var(--mg-on-primary)) !important;
+  font-weight: 600 !important;
+}
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="submit"]:hover:not(:disabled),
+.mg-cs-next-btn:hover {
+  filter: brightness(1.08);
+}
+
+/* ── Settled (answered) card: compact rail ── */
+[data-slot="clarify-inline"][data-clarify-settled] {
+  margin: 8px 0 !important;
+  padding: 11px 14px !important;
+  border-radius: 13px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  box-shadow: none !important;
+  gap: 8px !important;
+}
+[data-slot="clarify-inline"][data-clarify-settled] > div {
+  padding-left: 10px !important;
+  border-left: 2px solid color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 55%, var(--mg-hairline-strong)) !important;
+  gap: 2px !important;
+}
+[data-slot="clarify-inline"][data-clarify-settled] [data-clarify-answer] {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--mg-text) !important;
+}
