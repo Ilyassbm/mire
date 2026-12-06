@@ -346,6 +346,7 @@ async function loadMeta(force = false) {
       profileOrder = order
     }
     renderPill()
+    window.dispatchEvent(new CustomEvent('bb:look-changed'))
   } catch {}
   finally { metaLoading = false }
 }
@@ -1709,6 +1710,7 @@ export default {
       setGroupPref, setLook, shapes: PICK_SHAPES
     }
     window.__bloubBots = api
+    window.dispatchEvent(new CustomEvent('bb:look-changed'))
     window.addEventListener('contextmenu', rosterContextMenu, true)
     window.addEventListener('pointerdown', rosterPress, true)
     window.addEventListener('keydown', onGlobalSwitcherKey, true)

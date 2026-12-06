@@ -87,6 +87,17 @@ def _lookup(con, root):
     return {"model": model, "preview": preview, "title": title}
 
 
+def _profile_from_db(path: str) -> str:
+    norm = path.replace("\\", "/")
+    marker = "/profiles/"
+    if marker in norm:
+        rest = norm.split(marker, 1)[1]
+        name = rest.split("/", 1)[0].strip()
+        if name:
+            return name
+    return "default"
+
+
 @router.get("/previews")
 def previews(ids: str = Query("")):
     want = [i for i in ids.split(",") if i][:200]
@@ -97,6 +108,7 @@ def previews(ids: str = Query("")):
     for path in _candidate_dbs():
         if not left:
             break
+        prof = _profile_from_db(path)
         try:
             con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
         except Exception:
@@ -108,10 +120,11 @@ def previews(ids: str = Query("")):
                 except Exception:
                     r = None
                 if r is not None:
+                    r["profile"] = prof
                     out[root] = r
                     left.remove(root)
     for root in left:
-        out[root] = {"model": "", "preview": "", "title": ""}
+        out[root] = {"model": "", "preview": "", "title": "", "profile": ""}
     return out
 
 

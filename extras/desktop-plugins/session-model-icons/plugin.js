@@ -58,6 +58,168 @@ async function flush() {
 function invalidate() { cache.clear() }
 
 
+// ───────────────────────── Profile Bloub lookup & live sync ─────────────────────────
+const sessionProfiles = new Map() // sessionId -> profileName
+let profileRev = 0
+let profileLoading = false
+let profileLoadedAt = 0
+const profileListeners = new Set()
+const emitProfile = () => { profileRev += 1; profileListeners.forEach(l => l()); renderFolders() }
+const subscribeProfile = l => { profileListeners.add(l); return () => profileListeners.delete(l) }
+const getProfileRev = () => profileRev
+
+async function refreshSessionProfiles(force = false) {
+  if (profileLoading || typeof host.listPersistedSessions !== 'function') return
+  if (!force && Date.now() - profileLoadedAt < 15000) return
+  profileLoading = true
+  profileLoadedAt = Date.now()
+  try {
+    const active = String(host.state.profile?.get?.() || '').trim() || 'default'
+    let routes = []
+    let names = [active]
+    try {
+      const [pr, rt] = await Promise.all([
+        typeof host.request === 'function' ? host.request('profiles.list', { include_sessions: false }).catch(() => null) : Promise.resolve(null),
+        typeof host.profileRoutes === 'function' ? host.profileRoutes().catch(() => []) : Promise.resolve([])
+      ])
+      if (Array.isArray(rt)) routes = rt
+      const list = Array.isArray(pr?.profiles) ? pr.profiles.map(p => String(p?.name || '').trim()).filter(Boolean) : []
+      if (list.length) names = [...new Set([active, ...list])]
+    } catch {}
+    const routeByProfile = new Map()
+    for (const r of routes) {
+      const p = String(r?.profile || '').trim() || 'default'
+      if (!routeByProfile.has(p)) routeByProfile.set(p, r)
+    }
+    let changed = false
+    await Promise.all(names.map(async name => {
+      try {
+        const route = routeByProfile.get(name) || null
+        const res = await host.listPersistedSessions(route?.mode === 'remote' ? route : null, { limit: 150, profile: name })
+        for (const s of Array.isArray(res?.sessions) ? res.sessions : []) {
+          const chain = Array.isArray(s?._lineage_ids) ? s._lineage_ids : []
+          for (const id of [s?._lineage_root_id, s?.id, ...chain]) {
+            if (!id) continue
+            const key = String(id)
+            if (sessionProfiles.get(key) !== name) {
+              sessionProfiles.set(key, name)
+              changed = true
+            }
+          }
+        }
+      } catch {}
+    }))
+    if (changed) emitProfile()
+  } finally {
+    profileLoading = false
+  }
+}
+
+function resolveSessionProfile(sessionId, props, data) {
+  const fromProps = String(props?.profile || props?.session?.profile || '').trim()
+  if (fromProps) return fromProps
+  const fromData = String(data?.profile || '').trim()
+  if (fromData) return fromData
+  const fromMap = sessionProfiles.get(String(sessionId || ''))
+  if (fromMap) return fromMap
+  return String(host.state.profile?.get?.() || '').trim() || 'default'
+}
+
+function mountBloubInto(container, profile, size = 16) {
+  if (!container) return null
+  container.replaceChildren()
+  const bb = window.__bloubBots
+  if (bb && typeof bb.getLook === 'function' && typeof bb.mount === 'function') {
+    const lk = bb.getLook(profile)
+    if (lk?.image) {
+      const img = document.createElement('img')
+      img.className = 'bb-photo'
+      img.src = lk.image
+      img.alt = ''
+      img.draggable = false
+      img.style.cssText = `width:${size}px;height:${size}px;border-radius:9999px;object-fit:cover;display:block;pointer-events:none`
+      container.appendChild(img)
+      return null
+    }
+    const av = bb.mount(container, { size, shape: lk.shape, color: lk.color, paper: bb.paper, mode: 'still' })
+    return () => { try { av?.destroy?.() } catch {} }
+  }
+  const dot = document.createElement('span')
+  dot.style.cssText = `width:${Math.max(10, size - 4)}px;height:${Math.max(10, size - 4)}px;border-radius:9999px;background:#d4d4d4;display:block`
+  container.appendChild(dot)
+  return null
+}
+
+// ───────────────────────── Connectors back navigation ─────────────────────────
+let lastNonCapRoute = ''
+let lastNonCapSid = ''
+
+function currentRoute() {
+  const h = String(window.location.hash || '')
+  if (h.startsWith('#/')) return h.slice(1)
+  return `${window.location.pathname || '/'}${window.location.search || ''}`
+}
+const isCapabilitiesRoute = () => /^\/capabilities(?:\b|\/|\?)/i.test(currentRoute())
+
+function trackRoute() {
+  const r = currentRoute()
+  if (!/^\/capabilities(?:\b|\/|\?)/i.test(r)) {
+    lastNonCapRoute = r || '/'
+    const sid = String(host.state.focusedStoredSessionId?.get?.() || '').trim()
+    if (sid) lastNonCapSid = sid
+  }
+}
+
+function leaveCapabilities() {
+  if (lastNonCapRoute && !/^\/capabilities(?:\b|\/|\?)/i.test(lastNonCapRoute)) {
+    host.navigate(lastNonCapRoute)
+    return
+  }
+  if (lastNonCapSid) {
+    if (typeof host.openSession === 'function') {
+      void host.openSession(lastNonCapSid).catch(() => host.navigate('/' + encodeURIComponent(lastNonCapSid)))
+    } else {
+      host.navigate('/' + encodeURIComponent(lastNonCapSid))
+    }
+    return
+  }
+  host.navigate('/')
+}
+
+function syncCapabilitiesBack() {
+  trackRoute()
+  const onCap = isCapabilitiesRoute()
+  const conn = document.querySelector('#mf-footer .mf-conn')
+  if (conn) {
+    conn.toggleAttribute('data-active', onCap)
+    if (onCap) conn.setAttribute('data-active', 'true')
+    const title = onCap ? 'Back to chat' : 'Install connectors'
+    if (conn.title !== title) conn.title = title
+    if (conn.getAttribute('aria-label') !== title) conn.setAttribute('aria-label', title)
+  }
+  let pill = document.getElementById('mf-conn-back')
+  if (!onCap) { pill?.remove(); return }
+  if (!pill) {
+    pill = document.createElement('button')
+    pill.id = 'mf-conn-back'
+    pill.type = 'button'
+    pill.title = 'Back to chat (Esc)'
+    pill.innerHTML = '<span aria-hidden="true">←</span><span>Back to chat</span><span class="mf-cb-kbd">Esc</span>'
+    pill.onclick = e => { e.preventDefault(); e.stopPropagation(); leaveCapabilities() }
+    document.body.appendChild(pill)
+  }
+}
+
+function onCapKeyDown(e) {
+  if (e.defaultPrevented || e.key !== 'Escape' || !isCapabilitiesRoute()) return
+  const t = e.target
+  if (t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return
+  if (document.querySelector('[role="dialog"], [role="menu"]')) return
+  e.preventDefault()
+  e.stopPropagation()
+  leaveCapabilities()
+}
+
 // ───────────────────────── Folders + profile footer ─────────────────────────
 const AVATAR = ''
 const USER_NAME = 'You'
@@ -101,12 +263,20 @@ function editName(span, initial, done) {
   span.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); span.blur() } if (e.key === 'Escape') { span.textContent = initial; span.blur() } })
 }
 
+let folderAvCleanups = []
+function clearFolderAvs() {
+  for (const fn of folderAvCleanups) { try { fn() } catch {} }
+  folderAvCleanups = []
+}
+
 function folderRow(id) {
   const d = info.get(id) || {}
   const row = el('div', 'mf-srow'); row.dataset.mfSid = id; if (d.working) row.dataset.working = 'true'
   row.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showMenu(e.clientX, e.clientY, sessionItems(id)) }
-  const fam = familyOf(d.model)
-  if (fam) row.appendChild(svgEl(PATHS[fam], 12, COLORS[fam]))
+  const ic = el('span'); ic.style.cssText = 'display:inline-grid;place-items:center;width:15px;height:15px;flex-shrink:0'
+  const cleanup = mountBloubInto(ic, resolveSessionProfile(id, null, d), 15)
+  if (cleanup) folderAvCleanups.push(cleanup)
+  row.appendChild(ic)
   row.appendChild(el('span', 'mf-stitle', d.title || 'Untitled'))
   row.onclick = () => host.navigate('/' + encodeURIComponent(id))
   return row
@@ -125,6 +295,7 @@ function renderFolders() {
   if (!anchor) return
   let box = document.getElementById('mf-folders')
   if (!box || box.nextElementSibling !== anchor) { box?.remove(); box = el('div'); box.id = 'mf-folders'; anchor.parentElement.insertBefore(box, anchor) }
+  clearFolderAvs()
   box.replaceChildren()
   if (!folders.length) { box.remove(); return }
   for (const f of folders) {
@@ -250,9 +421,15 @@ function renderFooter() {
   const ic = svgEl('M4.5 4.5h5.5v5.5H4.5zM14 4.5h5.5v5.5H14zM4.5 14h5.5v5.5H4.5zM16.75 14v5.5M14 16.75h5.5', 16, 'none')
   ic.style.stroke = 'currentColor'; ic.style.strokeWidth = '1.7'; ic.style.strokeLinecap = 'round'; ic.style.strokeLinejoin = 'round'
   conn.appendChild(ic)
-  conn.onclick = () => host.navigate('/capabilities?tab=connectors')
+  conn.onclick = () => {
+    if (isCapabilitiesRoute()) { leaveCapabilities(); return }
+    trackRoute()
+    host.navigate('/capabilities?tab=connectors')
+    setTimeout(syncCapabilitiesBack, 30)
+  }
   foot.appendChild(me); foot.appendChild(conn)
   inner.appendChild(foot)
+  syncCapabilitiesBack()
 }
 
 function FolderMenu({ sessionId }) {
@@ -276,8 +453,10 @@ function FolderMenu({ sessionId }) {
 
 const META_RE = /\u00b7\s*\d+\s+messages?/
 
-function ModelLead({ sessionId }) {
+function ModelLead(props) {
+  const { sessionId } = props
   const ref = useRef(null)
+  const iconRef = useRef(null)
   const q = useQuery({
     queryKey: [ID, sessionId],
     queryFn: () => load(sessionId),
@@ -288,10 +467,11 @@ function ModelLead({ sessionId }) {
     retryDelay: 4000,
   })
   const data = q.data
-  const fam = familyOf(data?.model)
   const preview = data?.preview || ''
   const fs = useSyncExternalStore(subscribe, getFolders)
+  const profRev = useSyncExternalStore(subscribeProfile, getProfileRev)
   const inFolder = fs.some(f => f.ids.includes(sessionId))
+  const profile = resolveSessionProfile(sessionId, props, data)
 
   useEffect(() => {
     const row = ref.current?.closest('.row-hover')
@@ -301,14 +481,23 @@ function ModelLead({ sessionId }) {
     const sync = () => {
       const prev = info.get(sessionId) || {}
       const domTitle = row.querySelector('.hover-marquee-inner')?.textContent?.trim()
-      const next = { preview: data?.preview || prev.preview, title: domTitle || data?.title || prev.title, model: data?.model || prev.model, working: row.dataset.working === 'true' }
-      if (next.title !== prev.title || next.model !== prev.model || next.working !== prev.working) { info.set(sessionId, next); if (inFolder) renderFolders() }
+      const next = {
+        preview: data?.preview || prev.preview,
+        title: domTitle || data?.title || prev.title,
+        model: data?.model || prev.model,
+        profile: data?.profile || prev.profile || profile,
+        working: row.dataset.working === 'true'
+      }
+      if (next.title !== prev.title || next.model !== prev.model || next.profile !== prev.profile || next.working !== prev.working) {
+        info.set(sessionId, next)
+        if (inFolder) renderFolders()
+      }
     }
     sync()
     const mo = new MutationObserver(sync)
     mo.observe(row, { attributes: true, attributeFilter: ['data-working'] })
     return () => { mo.disconnect(); outer.style.display = '' }
-  }, [inFolder, data?.title, data?.model])
+  }, [inFolder, data?.title, data?.model, data?.profile, profile])
 
   useEffect(() => {
     const row = ref.current?.closest('.row-hover')
@@ -329,17 +518,23 @@ function ModelLead({ sessionId }) {
     return () => mo.disconnect()
   }, [preview])
 
-  if (!fam) return jsx('span', { ref, 'data-mf-sid': sessionId, style: { display: 'none' } })
-  // ref must stay on the rendered node for closest() lookups
+  useEffect(() => {
+    const hostEl = iconRef.current
+    if (!hostEl) return
+    const cleanup = mountBloubInto(hostEl, profile, 16)
+    return () => { if (cleanup) cleanup() }
+  }, [profile, profRev])
+
+  // ref stays on the rendered node for closest() lookups; data-model-icon suppresses Monograph's fallback model mark
   return jsx('span', {
     ref,
     'aria-hidden': true,
     'data-mf-sid': sessionId,
-    'data-model-icon': fam,
-    style: { display: 'inline-grid', placeItems: 'center', width: 14, height: 14, flexShrink: 0, alignSelf: 'center', marginRight: 6 },
-    children: jsx('svg', {
-      viewBox: '0 0 24 24', width: 13, height: 13, style: { fill: COLORS[fam] },
-      children: jsx('path', { d: PATHS[fam] })
+    'data-model-icon': profile,
+    style: { display: 'inline-grid', placeItems: 'center', width: 16, height: 16, flexShrink: 0, alignSelf: 'center', marginRight: 6 },
+    children: jsx('span', {
+      ref: iconRef,
+      style: { display: 'inline-grid', placeItems: 'center', width: 16, height: 16, pointerEvents: 'none' }
     })
   })
 }
@@ -397,11 +592,24 @@ export default {
     const hv = setInterval(() => { if (!document.hidden) hydrate() }, 60000)
     ctx.onDispose(() => clearInterval(hv))
     let q = false
-    const tick = () => { renderFooter(); renderGateway(); renderFolderBtn(); if (!document.getElementById('mf-folders') || document.getElementById('mf-folders').nextElementSibling !== document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')) renderFolders() }
+    const tick = () => { renderFooter(); syncCapabilitiesBack(); renderGateway(); renderFolderBtn(); if (!document.getElementById('mf-folders') || document.getElementById('mf-folders').nextElementSibling !== document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')) renderFolders() }
     const tickT = __throttle(tick, 150)
     const mo = new MutationObserver(recs => { if (__relevant(recs)) tickT() })
     mo.observe(document.body, { childList: true, subtree: true })
     tick()
+    void refreshSessionProfiles(true)
+    const onLookChanged = () => emitProfile()
+    const onRouteChange = () => syncCapabilitiesBack()
+    window.addEventListener('bb:look-changed', onLookChanged)
+    window.addEventListener('popstate', onRouteChange)
+    window.addEventListener('hashchange', onRouteChange)
+    window.addEventListener('keydown', onCapKeyDown, true)
+    const unsubProfile = [
+      host.state.profile?.listen?.(() => { emitProfile(); void refreshSessionProfiles(true) }),
+      host.state.gateway?.listen?.(() => { if (host.state.gateway?.get?.() === 'open') void refreshSessionProfiles(true) }),
+      host.state.focusedStoredSessionId?.listen?.(() => syncCapabilitiesBack())
+    ].filter(Boolean)
+    const pv = setInterval(() => { if (!document.hidden) void refreshSessionProfiles(false) }, 45000)
     const onCtx = e => {
       const sb = e.target.closest?.('[data-slot="sidebar"]')
       if (!sb) return
@@ -417,7 +625,19 @@ export default {
     document.addEventListener('contextmenu', onCtx, true)
     const mo2 = new MutationObserver(recs => { if ((ctxSid || ctxBlank) && __relevant(recs)) injectCoreMenu() })
     mo2.observe(document.body, { childList: true, subtree: true })
-    ctx.onDispose(() => { document.removeEventListener('contextmenu', onCtx, true); mo2.disconnect(); closeMenu() })
+    ctx.onDispose(() => {
+      document.removeEventListener('contextmenu', onCtx, true)
+      window.removeEventListener('bb:look-changed', onLookChanged)
+      window.removeEventListener('popstate', onRouteChange)
+      window.removeEventListener('hashchange', onRouteChange)
+      window.removeEventListener('keydown', onCapKeyDown, true)
+      clearInterval(pv)
+      unsubProfile.forEach(u => { try { u() } catch {} })
+      clearFolderAvs()
+      mo2.disconnect()
+      closeMenu()
+      document.getElementById('mf-conn-back')?.remove()
+    })
     ctx.onDispose(() => { mo.disconnect(); document.getElementById('mf-footer')?.remove(); document.getElementById('mf-newfolder')?.remove(); document.getElementById('mf-folders')?.remove(); document.getElementById('mf-gateway')?.remove() })
   }
 }

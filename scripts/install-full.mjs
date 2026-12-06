@@ -34,7 +34,8 @@ try {
   const targets = [
     { name: 'monograph', src: path.join(stage, 'dist', 'plugin.js') },
     { name: 'bloub-bots', src: path.join(root, 'extras', 'desktop-plugins', 'bloub-bots', 'plugin.js') },
-    { name: 'bot-panel', src: path.join(root, 'extras', 'desktop-plugins', 'bot-panel', 'plugin.js') }
+    { name: 'bot-panel', src: path.join(root, 'extras', 'desktop-plugins', 'bot-panel', 'plugin.js') },
+    { name: 'session-model-icons', src: path.join(root, 'extras', 'desktop-plugins', 'session-model-icons', 'plugin.js') }
   ]
 
   for (const { name, src } of targets) {
@@ -52,6 +53,14 @@ try {
     const kb = (fs.statSync(dst).size / 1024).toFixed(1)
 
     console.log(`installed ${name} -> ${dst} (${kb} KB)`)
+  }
+
+  const pySrc = path.join(root, 'extras', 'plugins', 'session-model-icons', 'dashboard', 'plugin_api.py')
+  const pyDst = path.join(os.homedir(), '.hermes', 'plugins', 'session-model-icons', 'dashboard', 'plugin_api.py')
+
+  if (fs.existsSync(pySrc) && fs.existsSync(path.dirname(pyDst))) {
+    copyInPlace(pySrc, pyDst)
+    console.log(`installed session-model-icons backend -> ${pyDst}`)
   }
 } finally {
   fs.rmSync(stage, { force: true, recursive: true })

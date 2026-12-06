@@ -239,7 +239,24 @@
 #mf-footer .mf-me img { width: 26px; height: 26px; border-radius: 9999px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 1px var(--mg-hairline-strong); }
 #mf-footer .mf-conn { width: 32px; height: 32px; border-radius: var(--mg-r-button) !important; display: grid; place-items: center; color: var(--mg-text-2); background: var(--mg-raised); flex-shrink: 0; transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out); }
 #mf-footer .mf-conn:hover { background: var(--mg-raised-2); color: var(--mg-text); }
+#mf-footer .mf-conn[data-active="true"] { background: var(--mg-active); color: var(--mg-text); box-shadow: inset 0 0 0 1px var(--mg-hairline-bold); }
 #mf-footer .mf-conn:active { transform: scale(.94); }
+/* Floating back pill shown on /capabilities (Install connectors) so returning to chat is one click or Esc */
+#mf-conn-back {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9000;
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 11px;
+  border-radius: 9999px; background: var(--mg-raised); border: 1px solid var(--mg-hairline-strong);
+  color: var(--mg-text); font-family: var(--mg-font); font-size: var(--mg-fs-ui); font-weight: 500;
+  cursor: pointer; -webkit-app-region: no-drag;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+#mf-conn-back:hover { background: var(--mg-raised-2); border-color: var(--mg-hairline-bold); }
+#mf-conn-back:active { transform: translateX(-50%) scale(var(--mg-press-scale)); }
+#mf-conn-back .mf-cb-kbd {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 5px;
+  border-radius: 5px; background: var(--mg-surface); border: 1px solid var(--mg-hairline);
+  font-size: 10.5px; font-weight: 500; color: var(--mg-text-3);
+}
 /* Folder context menu: same recipe as every floating surface */
 #mf-menu { position: fixed; z-index: 9999; min-width: 160px; padding: 5px; border-radius: var(--mg-r-card);
   background: var(--mg-raised); border: 1px solid var(--mg-hairline-strong); font-size: var(--mg-fs-ui); color: var(--mg-text-2); }
