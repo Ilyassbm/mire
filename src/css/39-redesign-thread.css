@@ -1,0 +1,523 @@
+/* ─────────────────────────────────────────────────────────────
+   Monograph Thread Redesigns
+     1C · Tool Approval Cards (Focus Card + collapsible command + Always)
+     3A · Code Blocks, Diffs & Markdown Tables (Hairline Studio)
+     4A · Artifacts & Composer Attachments (Dock pills + compact card)
+     5B · Thinking & Delegate (1-line capsule -> sub-agent cards)
+   Zero document-wide :has(); all custom state hooks use data-mg-*.
+   ───────────────────────────────────────────────────────────── */
+
+/* ═════════════════════════════════════════════════════════════
+   1C · TOOL APPROVAL CARDS — Focus Card + Détails pliables
+   ═════════════════════════════════════════════════════════════ */
+[data-slot="tool-approval-stack"] {
+  max-width: none !important;
+}
+[data-slot="tool-approval-stack"] :is(.rounded-xl.border, [data-slot="card-stack-edge"]) {
+  border: 1px solid var(--mg-hairline-strong) !important;
+  border-radius: 15px !important;
+  background-color: var(--mg-raised) !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+[data-slot="tool-approval-card"] {
+  display: flex;
+  flex-direction: column;
+}
+/* Focus header with amber live cue */
+[data-slot="tool-approval-card"] > div:first-child {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 12px 14px 6px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--mg-text) !important;
+}
+[data-slot="tool-approval-card"] > div:first-child::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #f5b942;
+  flex: none;
+}
+[data-slot="tool-approval-card"] > div:first-child > .codicon {
+  color: var(--mg-text-3) !important;
+}
+
+/* Target / risk lines (folder & network approvals) */
+[data-slot="tool-approval-target"] {
+  padding: 4px 14px 10px !important;
+  font-size: 12.5px !important;
+  color: var(--mg-text-2) !important;
+}
+[data-slot="tool-approval-risk"] {
+  color: var(--mg-text-3) !important;
+  font-size: 12px !important;
+}
+
+/* Collapsible command disclosure row (injected by 37-redesign-thread.js) */
+.mg-appr-cmd-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 14px 6px;
+}
+.mg-appr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mg-text-3);
+  font-family: var(--mg-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-appr-toggle:hover { color: var(--mg-text-2); }
+.mg-appr-copy {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--mg-hairline);
+  background: transparent;
+  color: var(--mg-text-3);
+  font-family: var(--mg-font);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-appr-copy:hover { background: var(--mg-hover); color: var(--mg-text); }
+
+/* Command well box */
+[data-slot="tool-approval-card"] > pre {
+  margin: 0 14px 12px !important;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  background: var(--mg-well) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  color: var(--mg-prose, var(--mg-text)) !important;
+  font-size: 12px !important;
+  line-height: 1.55 !important;
+  max-height: 180px !important;
+}
+[data-slot="tool-approval-card"][data-mg-appr-collapsed="1"] > pre {
+  display: none !important;
+}
+
+/* Footer actions: Deny left, Session + Toujours + Run right */
+[data-slot="tool-approval-actions"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 7px !important;
+  padding: 10px 14px !important;
+  border-top: 1px solid var(--mg-hairline) !important;
+  background: var(--mg-raised) !important;
+}
+[data-slot="tool-approval-actions"] button {
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 9999px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), filter var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="tool-approval-actions"] button:active { transform: scale(0.97); }
+
+/* Deny on the far left */
+[data-slot="tool-approval-actions"] > [data-approval-deny] {
+  margin-right: auto !important;
+  background: transparent !important;
+  border: 1px solid var(--mg-hairline) !important;
+  color: var(--mg-text-2) !important;
+}
+[data-slot="tool-approval-actions"] > [data-approval-deny]:hover {
+  border-color: rgba(248, 113, 113, 0.45) !important;
+  color: #f87171 !important;
+  background: rgba(248, 113, 113, 0.08) !important;
+}
+
+/* Secondary options (native menu trigger, Access Always, and our 1-click Toujours pill) */
+[data-slot="tool-approval-actions"] > button:not([data-approval-deny]):not([data-approval-run]),
+.mg-appr-always-btn {
+  background: var(--mg-raised-2) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  color: var(--mg-text-2) !important;
+  cursor: pointer;
+}
+[data-slot="tool-approval-actions"] > button:not([data-approval-deny]):not([data-approval-run]):hover,
+.mg-appr-always-btn:hover {
+  background: var(--mg-active) !important;
+  color: var(--mg-text) !important;
+}
+
+/* Primary Run / Allow button tinted with active bot accent */
+[data-slot="tool-approval-actions"] > [data-approval-run],
+[data-slot="tool-approval-card"][data-approval-kind] [data-slot="tool-approval-actions"] > button:last-child {
+  background: var(--mg-bot-accent, var(--mg-primary)) !important;
+  border: 1px solid transparent !important;
+  color: var(--mg-bot-accent-fg, var(--mg-on-primary)) !important;
+  font-weight: 600 !important;
+}
+[data-slot="tool-approval-actions"] > [data-approval-run]:hover:not(:disabled),
+[data-slot="tool-approval-card"][data-approval-kind] [data-slot="tool-approval-actions"] > button:last-child:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* ═════════════════════════════════════════════════════════════
+   3A · CODE BLOCKS, DIFFS & MARKDOWN TABLES — Hairline Studio
+   ═════════════════════════════════════════════════════════════ */
+[data-slot="code-card"] {
+  display: flex !important;
+  flex-direction: column !important;
+  margin: 10px 0 !important;
+  border-radius: 12px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  overflow: hidden !important;
+}
+.mg-code-bar {
+  order: -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--mg-well);
+  border-bottom: 1px solid var(--mg-hairline);
+  font-family: var(--mg-font);
+  font-size: 11.5px;
+  color: var(--mg-text-2);
+}
+.mg-code-bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.mg-code-lang {
+  font-family: var(--mg-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--mg-raised-2);
+  border: 1px solid var(--mg-hairline);
+  color: var(--mg-text-2);
+}
+.mg-code-lines {
+  font-size: 11px;
+  color: var(--mg-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.mg-code-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.mg-code-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mg-text-3);
+  font-family: var(--mg-font);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-code-btn:hover {
+  background: var(--mg-hover);
+  border-color: var(--mg-hairline);
+  color: var(--mg-text);
+}
+.mg-code-btn[data-mg-on="1"] {
+  background: var(--mg-raised-2);
+  border-color: var(--mg-hairline-strong);
+  color: var(--mg-text);
+}
+[data-slot="code-card-body"] pre {
+  padding: 10px 12px !important;
+}
+[data-slot="code-card"][data-mg-code-wrap="1"] [data-slot="code-card-body"] pre,
+[data-slot="code-card"][data-mg-code-wrap="1"] [data-slot="code-card-body"] code {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+}
+[data-slot="code-card"][data-mg-code-fold="1"] [data-slot="code-card-body"] {
+  max-height: 140px !important;
+  overflow: hidden !important;
+  position: relative;
+}
+[data-slot="code-card"][data-mg-code-fold="1"] [data-slot="code-card-body"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 44px;
+  background: linear-gradient(to bottom, transparent, var(--mg-raised));
+  pointer-events: none;
+}
+/* Softer, calmer diff tokens across dark & light themes */
+:root {
+  --ui-diff-add-background: rgba(52, 211, 153, 0.09) !important;
+  --ui-diff-add-border: rgba(52, 211, 153, 0.65) !important;
+  --ui-diff-add-foreground: #6ee7b7 !important;
+  --ui-diff-remove-background: rgba(248, 113, 113, 0.10) !important;
+  --ui-diff-remove-border: rgba(248, 113, 113, 0.65) !important;
+  --ui-diff-remove-foreground: #fca5a5 !important;
+}
+html.light, :root[data-theme="light"] {
+  --ui-diff-add-background: rgba(16, 185, 129, 0.10) !important;
+  --ui-diff-add-border: rgba(5, 150, 105, 0.65) !important;
+  --ui-diff-add-foreground: #047857 !important;
+  --ui-diff-remove-background: rgba(239, 68, 68, 0.09) !important;
+  --ui-diff-remove-border: rgba(220, 38, 38, 0.65) !important;
+  --ui-diff-remove-foreground: #b91c1c !important;
+}
+
+/* Markdown Tables (3A) */
+.aui-md-table {
+  display: flex !important;
+  flex-direction: column !important;
+  margin: 12px 0 !important;
+  border-radius: 12px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  overflow: hidden !important;
+}
+.mg-tbl-bar {
+  order: -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 11px;
+  background: var(--mg-well);
+  border-bottom: 1px solid var(--mg-hairline);
+  font-size: 11px;
+  color: var(--mg-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.mg-tbl-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.aui-md-table table {
+  display: table !important;
+  width: 100% !important;
+  font-variant-numeric: tabular-nums;
+}
+.aui-md-table thead th {
+  background: var(--mg-well) !important;
+  color: var(--mg-text-2) !important;
+  font-weight: 600 !important;
+  padding: 8px 12px !important;
+  border-bottom: 1px solid var(--mg-hairline) !important;
+}
+.aui-md-table tbody td {
+  padding: 8px 12px !important;
+  color: var(--mg-prose, var(--mg-text)) !important;
+  border-bottom: 1px solid var(--mg-hairline) !important;
+}
+.aui-md-table tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+.aui-md-table tbody tr:hover td {
+  background: var(--mg-hover) !important;
+}
+
+/* ═════════════════════════════════════════════════════════════
+   4A · ARTIFACTS & COMPOSER ATTACHMENTS — Dock pills + card
+   ═════════════════════════════════════════════════════════════ */
+[data-slot="aui_artifact-card"] {
+  max-width: 100% !important;
+  padding: 10px 12px !important;
+  border-radius: 13px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  box-shadow: none !important;
+  gap: 11px !important;
+  transition: border-color var(--mg-dur-1) var(--mg-ease-out), background-color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="aui_artifact-card"]:hover {
+  border-color: var(--mg-hairline-bold) !important;
+  background: var(--mg-raised-2) !important;
+}
+[data-slot="aui_artifact-card"] > span:first-child {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px !important;
+  background: var(--mg-well) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  color: var(--mg-text-2) !important;
+}
+[data-slot="aui_artifact-card"] > span:last-child:not(:nth-child(2)) {
+  opacity: 0.9 !important;
+  padding: 3px 10px !important;
+  border-radius: 9999px !important;
+  background: var(--mg-raised-2) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  color: var(--mg-text) !important;
+  font-size: 11.5px !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="aui_artifact-card"]:hover > span:last-child:not(:nth-child(2)) {
+  background: var(--mg-bot-accent, var(--mg-primary)) !important;
+  border-color: transparent !important;
+  color: var(--mg-bot-accent-fg, var(--mg-on-primary)) !important;
+}
+
+/* Composer status/attachment dock pills above input */
+[data-slot="composer-status-stack"] {
+  gap: 6px !important;
+  padding-bottom: 6px !important;
+}
+[data-slot="composer-status-stack"] [data-slot="status-row"] {
+  min-height: 30px !important;
+  padding: 3px 10px 3px 8px !important;
+  border-radius: 9999px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="composer-status-stack"] [data-slot="status-row"]:hover {
+  background: var(--mg-raised-2) !important;
+  border-color: var(--mg-hairline-bold) !important;
+}
+.mg-att-ext {
+  order: -1;
+  flex: none;
+  font-family: var(--mg-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--mg-raised-2);
+  border: 1px solid var(--mg-hairline);
+  color: var(--mg-text-2);
+}
+
+/* ═════════════════════════════════════════════════════════════
+   5B · THINKING & DELEGATE — 1-line Capsule -> Sub-agent cards
+   ═════════════════════════════════════════════════════════════ */
+[data-slot="aui_thinking-disclosure"] {
+  margin: 6px 0 !important;
+  filter: none !important;
+}
+[data-slot="aui_thinking-disclosure"] > button,
+[data-slot="aui_thinking-disclosure"] > div:first-child {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  min-height: 28px !important;
+  padding: 2px 12px 2px 10px !important;
+  border-radius: 9999px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  color: var(--mg-text-2) !important;
+  font-size: 12px !important;
+  opacity: 1 !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="aui_thinking-disclosure"] > button:hover,
+[data-slot="aui_thinking-disclosure"] > div:first-child:hover {
+  background: var(--mg-raised-2) !important;
+  border-color: var(--mg-hairline-bold) !important;
+  color: var(--mg-text) !important;
+}
+[data-slot="aui_thinking-disclosure"] > button::before,
+[data-slot="aui_thinking-disclosure"] > div:first-child::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--mg-bot-accent-dot, var(--mg-text-3));
+  flex: none;
+}
+[data-slot="aui_thinking-body"] {
+  margin-top: 8px !important;
+  padding: 10px 13px !important;
+  border-radius: 12px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  color: var(--mg-text-2) !important;
+  opacity: 1 !important;
+}
+
+/* Delegate tool -> 1-line capsule toggle + 2-column sub-agent cards */
+[data-delegate-card] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
+  gap: 8px !important;
+  margin: 8px 0 !important;
+}
+.mg-del-cap {
+  grid-column: 1 / -1;
+  order: -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: var(--mg-raised);
+  border: 1px solid var(--mg-hairline-strong);
+  color: var(--mg-text-2);
+  font-family: var(--mg-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-del-cap:hover {
+  background: var(--mg-raised-2);
+  border-color: var(--mg-hairline-bold);
+  color: var(--mg-text);
+}
+.mg-del-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--mg-bot-accent-dot, #34d399);
+  flex: none;
+}
+.mg-del-dot[data-mg-live="1"] {
+  animation: monograph-pulse 1.4s var(--mg-ease-in-out) infinite;
+}
+.mg-del-dot[data-mg-done="1"] {
+  background: #34d399;
+}
+.mg-del-chev {
+  color: var(--mg-text-3);
+  font-size: 11px;
+}
+[data-delegate-card][data-mg-del-open="0"] > div {
+  display: none !important;
+}
+[data-delegate-card] > div {
+  border-radius: 12px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline) !important;
+  padding: 10px 12px !important;
+  transition: border-color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-delegate-card] > div:hover {
+  border-color: var(--mg-hairline-strong) !important;
+}

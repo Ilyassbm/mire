@@ -1,0 +1,289 @@
+/* ─────────────────────────────────────────────────────────────
+   Monograph Chrome Redesigns
+     2B · Mini-Bloub Tab Bar (pills + bot Bloub + live/waiting badge)
+     6A · Model Picker & Command Palette (logo left + pinned favorites)
+     7A · Floating Overlays (⌘F Find Bar & Toasts as Monograph pills)
+   Zero document-wide :has(); all custom state hooks use data-mg-*.
+   ───────────────────────────────────────────────────────────── */
+
+/* ═════════════════════════════════════════════════════════════
+   2B · TAB BAR — Mini-Bloubs en pilules + Badge d'attente
+   ═════════════════════════════════════════════════════════════ */
+[data-zone-tabstrip] {
+  gap: 5px !important;
+  align-items: center !important;
+  padding-inline: 6px !important;
+}
+[data-zone-tabstrip] [data-tree-tab] {
+  height: 26px !important;
+  margin-block: auto !important;
+  padding: 0 10px 0 8px !important;
+  border-radius: 9999px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  opacity: 0.72 !important;
+  color: var(--mg-text-2) !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), opacity var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-zone-tabstrip] [data-tree-tab]:hover {
+  opacity: 0.95 !important;
+  background: var(--mg-hover) !important;
+  border-color: var(--mg-hairline) !important;
+  color: var(--mg-text) !important;
+}
+[data-zone-tabstrip] [data-tree-tab][data-active="true"],
+[data-zone-tabstrip] [data-tree-tab][aria-selected="true"] {
+  opacity: 1 !important;
+  background: var(--mg-raised) !important;
+  border-color: var(--mg-hairline-bold) !important;
+  color: var(--mg-text) !important;
+}
+[data-zone-tabstrip] [data-tree-tab] .pane-tab-content {
+  gap: 6px !important;
+}
+/* Hide Hermes' tiny generic neutral dot once our mini-Bloub is mounted */
+[data-zone-tabstrip] [data-tree-tab][data-mg-tab-bloub="1"] .pane-tab-content > span:not(.mg-tab-bloub):not(.mg-tab-badge) > span.rounded-full {
+  display: none !important;
+}
+
+.mg-tab-bloub {
+  order: -1;
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  flex: none;
+  background: var(--mg-tab-color, var(--mg-text-2));
+  transition: transform var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-tab-bloub::before,
+.mg-tab-bloub::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  width: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mg-tab-eye, #111111);
+}
+.mg-tab-bloub::before { left: 4px; }
+.mg-tab-bloub::after { right: 4px; }
+.mg-tab-bloub[data-mg-tab-busy="1"] {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mg-tab-color, #34d399) 35%, transparent);
+  animation: monograph-pulse 1.5s var(--mg-ease-in-out) infinite;
+}
+
+.mg-tab-badge {
+  order: 10;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: rgba(245, 185, 66, 0.16);
+  border: 1px solid rgba(245, 185, 66, 0.36);
+  color: #f5b942;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* ═════════════════════════════════════════════════════════════
+   6A · MODEL PICKER & COMMAND PALETTE — Logo à gauche + Favoris
+   ═════════════════════════════════════════════════════════════ */
+[data-slot="dialog-content"] [data-slot="command"] {
+  background: var(--mg-raised) !important;
+  border-radius: 0 !important;
+}
+[data-slot="command-input-wrapper"] {
+  background: var(--mg-well) !important;
+  border-bottom: 1px solid var(--mg-hairline) !important;
+  padding-inline: 12px !important;
+}
+[data-slot="command-group"] [cmdk-group-heading] {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--mg-text-3) !important;
+  padding: 8px 10px 4px !important;
+}
+[data-slot="command-list"] {
+  padding: 4px 6px 8px !important;
+}
+[data-slot="command-item"] {
+  border-radius: 9px !important;
+  padding: 7px 10px !important;
+  gap: 8px !important;
+  border: 1px solid transparent !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+[data-slot="command-item"][data-selected="true"] {
+  background: var(--mg-hover) !important;
+  border-color: var(--mg-hairline) !important;
+}
+[data-slot="command-item"][data-mg-mp-current="1"] {
+  background: color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 13%, var(--mg-raised)) !important;
+  border-color: color-mix(in srgb, var(--mg-bot-accent, var(--mg-primary)) 50%, var(--mg-hairline-strong)) !important;
+  color: var(--mg-text) !important;
+}
+/* Provider logo on the left of every Model Picker row */
+.mg-mp-logo {
+  order: -1;
+  flex: none;
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 5px;
+  background-color: var(--mg-raised-2);
+  background-size: 12px 12px !important;
+  border: 1px solid var(--mg-hairline);
+}
+.mg-mp-logo-fallback {
+  order: -1;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--mg-raised-2);
+  border: 1px solid var(--mg-hairline);
+  font-family: var(--mg-font);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--mg-text-2);
+  text-transform: uppercase;
+}
+.mg-mp-star {
+  order: 99;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mg-text-3);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), background-color var(--mg-dur-1) var(--mg-ease-out);
+}
+[data-slot="command-item"]:hover .mg-mp-star,
+[data-slot="command-item"][data-selected="true"] .mg-mp-star,
+.mg-mp-star[data-mg-fav="1"] {
+  opacity: 1;
+}
+.mg-mp-star[data-mg-fav="1"] {
+  color: #f5b942;
+}
+.mg-mp-star:hover {
+  background: var(--mg-active);
+  color: var(--mg-text);
+}
+
+/* Pinned Favorites chips bar at the top of Model Picker */
+.mg-mp-favs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--mg-hairline);
+  background: var(--mg-raised);
+}
+.mg-mp-fav-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mg-text-3);
+  margin-right: 2px;
+}
+.mg-mp-fav-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  padding: 0 9px 0 6px;
+  border-radius: 9999px;
+  background: var(--mg-well);
+  border: 1px solid var(--mg-hairline-strong);
+  color: var(--mg-text);
+  font-family: var(--mg-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-mp-fav-chip:hover {
+  background: var(--mg-raised-2);
+  border-color: var(--mg-hairline-bold);
+}
+.mg-mp-fav-chip .mg-logo {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+/* ═════════════════════════════════════════════════════════════
+   7A · FLOATING OVERLAYS — Find Bar (⌘F) & Toasts en pilules
+   ═════════════════════════════════════════════════════════════ */
+/* ⌘F Find-in-page floating pill */
+div[role="search"].fixed {
+  height: 36px !important;
+  padding: 0 6px 0 13px !important;
+  gap: 5px !important;
+  border-radius: 9999px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+div[role="search"].fixed input[type="search"] {
+  height: 24px !important;
+  font-size: 12.5px !important;
+  color: var(--mg-text) !important;
+  outline: none !important;
+}
+div[role="search"].fixed span[aria-live="polite"] {
+  font-variant-numeric: tabular-nums !important;
+  font-size: 11px !important;
+  color: var(--mg-text-3) !important;
+}
+div[role="search"].fixed button {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 9999px !important;
+  color: var(--mg-text-2) !important;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out) !important;
+}
+div[role="search"].fixed button:hover {
+  background: var(--mg-hover) !important;
+  color: var(--mg-text) !important;
+}
+
+/* Notifications / Toasts as opaque Monograph floating pills */
+body > div[role="region"].fixed [data-slot="card-stack-edge"],
+body > div[role="region"].fixed .rounded-lg {
+  border-radius: 20px !important;
+  background: var(--mg-raised) !important;
+  border: 1px solid var(--mg-hairline-strong) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body > div[role="region"].fixed [data-slot="alert"] {
+  padding: 8px 12px 8px 13px !important;
+  align-items: center !important;
+}
+body > div[role="region"].fixed [data-slot="alert"] button {
+  border-radius: 9999px !important;
+}
