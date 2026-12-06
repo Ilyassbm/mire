@@ -119,11 +119,12 @@ function syncClarifyForm(form) {
     state.step = clamped
     syncClarifyForm(form)
 
-    // Notify Hermes' own useClarifyKeys so 1-9 / A-Z shortcuts target the visible question
+    // Notify Hermes' own useClarifyKeys via focusin (onFocus) — never a synthetic
+    // pointerdown, which Radix ContextMenu treats as a touch long-press at (0, 0).
     const targetQ = questions[clamped]
 
     if (targetQ) {
-      targetQ.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      targetQ.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     }
   }
 
@@ -282,7 +283,7 @@ function syncClarifyForm(form) {
               if (form.isConnected && state.step === curIdx) {
                 state.step = nextIdx
                 syncClarifyForm(form)
-                allQ[nextIdx]?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+                allQ[nextIdx]?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
               }
             }, 190)
           }

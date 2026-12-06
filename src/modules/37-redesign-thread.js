@@ -401,6 +401,173 @@ function enhanceDelegateCard(card) {
   }
 }
 
+// ── Generative UI Inline Preview Iframe Polish ──────────────────────────────
+// Upgrades ::preview{file="..."} sandboxed srcdoc widgets with Mire's surface
+// hierarchy, calm contrast, segmented active tabs, and clear Primary vs
+// Secondary CTA hierarchy (no harsh 1px white wireframe borders or black-on-black
+// cards). Injected once per unique srcdoc before </body>.
+function buildPreviewPolishCss() {
+  const cs = getComputedStyle(document.documentElement)
+  const isLight =
+    document.documentElement.dataset.mgTheme === 'light' ||
+    (document.documentElement.dataset.mgTheme === 'system' &&
+      window.matchMedia?.('(prefers-color-scheme: light)')?.matches)
+  const accent = cs.getPropertyValue('--mg-bot-accent').trim() || (isLight ? '#161618' : '#ededef')
+  const accentFg = cs.getPropertyValue('--mg-bot-accent-fg').trim() || (isLight ? '#ffffff' : '#111112')
+  const card = isLight ? '#ffffff' : '#19191c'
+  const well = isLight ? '#f2f2f5' : '#121214'
+  const raised2 = isLight ? '#ececf0' : '#232327'
+  const hover = isLight ? '#e4e4ea' : '#2b2b31'
+  const fg = isLight ? '#161618' : '#ececef'
+  const prose = isLight ? '#2c2c32' : '#d6d6dc'
+  const muted = isLight ? '#6e6e78' : '#8e8e98'
+  const line = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)'
+  const lineStrong = isLight ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.13)'
+  const lineBold = isLight ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.22)'
+
+  return `<style id="mg-preview-polish">
+:root {
+  --card: ${card} !important;
+  --surface: ${card} !important;
+  --panel: ${card} !important;
+  --well: ${well} !important;
+  --border: ${lineStrong} !important;
+  --line: ${line} !important;
+  --foreground: ${fg} !important;
+  --text: ${fg} !important;
+  --muted-foreground: ${muted} !important;
+  --muted: ${muted} !important;
+  --accent: ${accent} !important;
+  --accent-fg: ${accentFg} !important;
+}
+html, body {
+  -webkit-font-smoothing: antialiased;
+  color: ${prose};
+}
+h1, h2, h3, h4 {
+  color: ${fg};
+  letter-spacing: -0.018em;
+}
+/* Soft elevated cards instead of flat black-on-black wireframes */
+[class*="card"], [class*="panel"], [class*="box"], [class*="sheet"], [class*="table-wrap"] {
+  background-color: ${card} !important;
+  border-color: ${lineStrong} !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+/* Calm row separation & readable contrast inside key/value lists & tables */
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { color: ${muted} !important; font-weight: 600 !important; border-color: ${line} !important; }
+td { color: ${prose} !important; border-color: ${line} !important; }
+dt, [class*="label"], [class*="key"] { color: ${muted}; }
+dd, [class*="value"], [class*="desc"] { color: ${prose}; }
+
+/* Buttons & Tabs: kill harsh 1px white wireframe borders; add Emil press feedback */
+button, [role="button"], [role="tab"] {
+  border-radius: 8px !important;
+  border: 1px solid ${lineStrong} !important;
+  background: ${raised2} !important;
+  color: ${prose} !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background-color 120ms cubic-bezier(0.23,1,0.32,1), border-color 120ms cubic-bezier(0.23,1,0.32,1), color 120ms cubic-bezier(0.23,1,0.32,1), filter 120ms cubic-bezier(0.23,1,0.32,1), transform 110ms cubic-bezier(0.23,1,0.32,1) !important;
+}
+button:hover:not(:disabled), [role="button"]:hover:not(:disabled), [role="tab"]:hover:not(:disabled) {
+  background: ${hover} !important;
+  border-color: ${lineBold} !important;
+  color: ${fg} !important;
+}
+button:active:not(:disabled), [role="button"]:active:not(:disabled), [role="tab"]:active:not(:disabled) {
+  transform: scale(0.97) !important;
+}
+button:focus-visible, [role="button"]:focus-visible, [role="tab"]:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 2px ${lineBold} !important;
+}
+
+/* Segmented Tabs: calm inactive tabs, crisp elevated active tab (zero harsh white outline) */
+[role="tab"], [class*="tab"]:is(button), [data-tab]:is(button) {
+  background: transparent !important;
+  border-color: ${line} !important;
+  color: ${muted} !important;
+}
+[role="tab"]:hover, [class*="tab"]:is(button):hover, [data-tab]:is(button):hover {
+  background: ${raised2} !important;
+  color: ${fg} !important;
+}
+[role="tab"][aria-selected="true"],
+[aria-pressed="true"]:is(button),
+button.active, button.is-active, button.on, button.selected,
+button[data-active="true"], button[data-state="active"] {
+  background: ${hover} !important;
+  border-color: ${lineBold} !important;
+  color: ${fg} !important;
+  font-weight: 600 !important;
+}
+
+/* Action CTAs ([data-hermes-send] / .primary): clear Primary solid vs Secondary subtle */
+button[data-hermes-send]:first-of-type,
+button.primary, button.btn-primary, button[data-primary="true"] {
+  background: ${accent} !important;
+  border-color: transparent !important;
+  color: ${accentFg} !important;
+  font-weight: 600 !important;
+}
+button[data-hermes-send]:first-of-type:hover:not(:disabled),
+button.primary:hover:not(:disabled), button.btn-primary:hover:not(:disabled), button[data-primary="true"]:hover:not(:disabled) {
+  background: ${accent} !important;
+  color: ${accentFg} !important;
+  filter: brightness(1.08);
+}
+input, textarea, select {
+  background: ${well} !important;
+  border: 1px solid ${lineStrong} !important;
+  border-radius: 8px !important;
+  color: ${fg} !important;
+}
+input:focus, textarea:focus, select:focus {
+  outline: none !important;
+  border-color: ${lineBold} !important;
+}
+</style>`
+}
+
+function enhancePreviewIframes() {
+  const frames = document.querySelectorAll('[data-slot="thread"] iframe[srcdoc], [data-role="assistant"] iframe[srcdoc]')
+
+  if (!frames.length) {
+    return
+  }
+
+  const themeKey = `${document.documentElement.dataset.mgTheme || 'dark'}:${getComputedStyle(document.documentElement).getPropertyValue('--mg-bot-accent').trim()}`
+  let styleTag = ''
+
+  for (const frame of frames) {
+    const raw = frame.getAttribute('srcdoc') || ''
+
+    if (!raw) {
+      continue
+    }
+
+    if (frame.dataset.mgPreviewTheme === themeKey && raw.includes('id="mg-preview-polish"')) {
+      continue
+    }
+
+    if (!styleTag) {
+      styleTag = buildPreviewPolishCss()
+    }
+
+    const stripped = raw.replace(/<style id="mg-preview-polish">[\s\S]*?<\/style>/, '')
+    const bodyClose = /<\/body\s*>/i.exec(stripped)
+    const next = bodyClose
+      ? stripped.slice(0, bodyClose.index) + styleTag + stripped.slice(bodyClose.index)
+      : stripped + styleTag
+
+    frame.dataset.mgPreviewTheme = themeKey
+    frame.setAttribute('srcdoc', next)
+  }
+}
+
 function scanThreadRedesigns() {
   for (const card of document.querySelectorAll('[data-slot="tool-approval-card"]')) {
     enhanceApprovalCard(card)
@@ -415,6 +582,7 @@ function scanThreadRedesigns() {
   }
 
   enhanceComposerAttachments()
+  enhancePreviewIframes()
 
   for (const card of document.querySelectorAll('[data-delegate-card]')) {
     enhanceDelegateCard(card)
@@ -429,8 +597,8 @@ function threadRedesignRelevant(records) {
       }
 
       if (
-        node.matches?.('[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"]') ||
-        node.querySelector?.('[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"]')
+        node.matches?.('[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"], iframe[srcdoc]') ||
+        node.querySelector?.('[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"], iframe[srcdoc]')
       ) {
         return true
       }

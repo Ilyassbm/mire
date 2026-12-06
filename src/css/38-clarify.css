@@ -251,7 +251,7 @@ form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="button"]:hover {
   color: var(--mg-text) !important;
 }
 form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="submit"],
-.mg-cs-next-btn {
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button.mg-cs-next-btn {
   margin-left: auto !important;
   background: var(--mg-bot-accent, var(--mg-primary)) !important;
   border: 1px solid transparent !important;
@@ -259,7 +259,7 @@ form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="submit"],
   font-weight: 600 !important;
 }
 form[data-clarify-batch] > [data-mg-cs-foot="1"] button[type="submit"]:hover:not(:disabled),
-.mg-cs-next-btn:hover {
+form[data-clarify-batch] > [data-mg-cs-foot="1"] button.mg-cs-next-btn:hover {
   filter: brightness(1.08);
 }
 
