@@ -135,24 +135,17 @@ function syncSidebarDock(area, alerts) {
     return
   }
 
-  // Top 3-segment mini-dock: Chats · Library · Routines
+  // Top 3-segment mini-dock: Chats · Library · Routines — pinned at the very top of sidebar
   let dock = document.getElementById('mg-b-dock')
   const dockSig = `${area}:${alerts.routinesAlert ? 1 : 0}`
 
-  if (!dock || !sidebar.contains(dock)) {
+  if (!dock || dock.parentElement !== sidebar || sidebar.firstElementChild !== dock) {
     dock?.remove()
     dock = document.createElement('div')
     dock.id = 'mg-b-dock'
     dock.setAttribute('role', 'navigation')
     dock.setAttribute('aria-label', 'Mire navigation')
-
-    const header = sidebar.querySelector('[data-panel-header]') || sidebar.firstElementChild
-
-    if (header && header.parentElement === sidebar) {
-      header.insertAdjacentElement('afterend', dock)
-    } else {
-      sidebar.prepend(dock)
-    }
+    sidebar.prepend(dock)
   }
 
   if (dock.dataset.mgSig !== dockSig) {

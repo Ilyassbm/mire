@@ -209,6 +209,7 @@ function setLook(name, patch = {}) {
     else domImages.delete(profile)
   }
   sync()
+  syncOrbs()
   renderHero()
   renderPill()
   window.dispatchEvent(new CustomEvent('bb:look-changed', { detail: { profile, ...getLook(profile) } }))
@@ -309,9 +310,90 @@ function sync() {
   }
 }
 
+const orbMap = new WeakMap()
+const liveOrbs = new Set()
+
+function resolveProfileByLabel(raw) {
+  const needle = String(raw || '').trim().toLowerCase()
+  if (!needle) return null
+  const pool = new Set(['default', ...profileOrder, ...known.keys(), ...overrides.keys()])
+  for (const p of pool) {
+    if (p.toLowerCase() === needle) return p
+  }
+  for (const p of pool) {
+    const t = String(overrides.get(p)?.title || known.get(p)?.title || '').trim().toLowerCase()
+    if (t && t === needle) return p
+  }
+  return null
+}
+
+function inferOrbProfile(orb) {
+  const explicit =
+    orb.getAttribute('data-profile') ||
+    orb.closest('[data-profile]')?.getAttribute('data-profile') ||
+    orb.closest('[data-member-orb]')?.getAttribute('data-member-orb')
+  if (explicit) {
+    const clean = explicit.includes('::') ? explicit.split('::').pop() : explicit
+    return resolveProfileByLabel(clean) || clean
+  }
+  const heading = orb.closest('[data-slot="agent-heading"], .portal-agent-chat, .portal-overview-agent, [data-tree-tab], [data-slot="session-row"], button, a')
+  if (heading) {
+    const labelEl =
+      heading.querySelector('.portal-agent-name, .portal-overview-name, .pane-tab-title, .truncate.font-medium') ||
+      (heading.matches('[data-tree-tab]') ? heading : null)
+    const found = resolveProfileByLabel(labelEl?.textContent)
+    if (found) return found
+  }
+  if (orb.closest('[data-tree-tab][data-active="true"], [data-tree-tab][aria-selected="true"]')) {
+    return host.state.focusedSessionProfile?.get?.() || host.state.profile?.get?.() || 'default'
+  }
+  return null
+}
+
+function adoptOrb(orb) {
+  if (!orb || orbMap.has(orb) || orb.closest('[data-bloub-wrap]')) return
+  const profile = inferOrbProfile(orb)
+  if (!profile) return
+  const rectW = Math.round(orb.getBoundingClientRect().width)
+  const styleW = Number.parseInt(orb.style.width || '', 10) || 0
+  const size = Math.max(rectW, styleW)
+  if (!size || size < 14) return
+  const lk = getLook(profile)
+  const wrap = document.createElement('span')
+  wrap.setAttribute('data-bloub-wrap', '')
+  wrap.setAttribute('data-bb-orb-mount', '')
+  wrap.style.cssText = `position:absolute;inset:0;display:grid;place-items:center;width:${size}px;height:${size}px;line-height:0;pointer-events:none`
+  orb.setAttribute('data-bb-orb-adopted', profile)
+  orb.appendChild(wrap)
+  const mode = resolveBotMode('', `orb::${profile}`)
+  const state = paintSlot(wrap, { av: null, img: null, sig: '' }, { size, shape: lk.shape, color: lk.color, image: lk.image, mode })
+  orbMap.set(orb, { ...state, profile, size, wrap })
+  liveOrbs.add(orb)
+}
+
+function syncOrbs() {
+  for (const orb of liveOrbs) {
+    const rec = orbMap.get(orb)
+    if (!orb.isConnected) { rec?.av?.destroy(); rec?.wrap?.remove(); liveOrbs.delete(orb); continue }
+    const profile = inferOrbProfile(orb) || rec.profile
+    rec.profile = profile
+    const lk = getLook(profile)
+    const rectW = Math.round(orb.getBoundingClientRect().width)
+    const size = rectW >= 14 ? rectW : rec.size
+    rec.size = size
+    rec.wrap.style.width = `${size}px`
+    rec.wrap.style.height = `${size}px`
+    const mode = resolveBotMode('', `orb::${profile}`)
+    paintSlot(rec.wrap, rec, { size, shape: lk.shape, color: lk.color, image: lk.image, mode })
+  }
+}
+
 function scan() {
   refreshDomImages()
   document.querySelectorAll('svg[data-bot-face]:not([data-bloub])').forEach(adopt)
+  if (document.documentElement.getAttribute('data-shell') === 'portal') {
+    document.querySelectorAll('[data-slot="agent-orb"]:not([data-bb-orb-adopted])').forEach(adoptOrb)
+  }
 }
 
 // ---- bot chat pill & quick profile switcher ----
@@ -348,6 +430,7 @@ async function loadMeta(force = false) {
       order.sort((a, b) => (a === 'default' ? -1 : b === 'default' ? 1 : 0))
       profileOrder = order
     }
+    syncOrbs()
     renderPill()
     window.dispatchEvent(new CustomEvent('bb:look-changed'))
   } catch {}
@@ -1898,12 +1981,14 @@ export default {
       if (pill && pill.isConnected) openPillMenu(pill, pill.getAttribute('data-profile') || 'default')
     }
     window.addEventListener('bb:open-profile-switcher', onOpenSwitcher)
-    const run = () => { try { scan(); sync(); renderMascot(); renderPill(); renderPicker(); renderHero(); renderGroups(); renderGroupWorkspace(); placeCollapse() } catch (e) { console.warn('bloub-bots', e) } }
+    const run = () => { try { scan(); sync(); syncOrbs(); renderMascot(); renderPill(); renderPicker(); renderHero(); renderGroups(); renderGroupWorkspace(); placeCollapse() } catch (e) { console.warn('bloub-bots', e) } }
+    loadMeta()
     const runT = __throttle(run, 180)
     const mo = new MutationObserver(recs => { if (__relevant(recs)) runT() })
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-hb-mood'] })
     const rootMo = new MutationObserver(() => {
       for (const svg of live) { const r = faces.get(svg); if (r?.av) r.av.set({ mode: r.av.__wantMode }) }
+      for (const orb of liveOrbs) { const r = orbMap.get(orb); if (r?.av) r.av.set({ mode: r.av.__wantMode }) }
       if (pillState.av) pillState.av.set({ mode: pillState.av.__wantMode })
       if (heroState.av) heroState.av.set({ mode: heroState.av.__wantMode })
     })
@@ -1930,6 +2015,8 @@ export default {
       roomHeaderAvs = { sig: '', avs: [] }
       for (const svg of live) { const r = faces.get(svg); r?.av?.destroy(); r?.wrap.remove(); if (r?.target) r.target.style.display = '' }
       live.clear()
+      for (const orb of liveOrbs) { const r = orbMap.get(orb); r?.av?.destroy(); r?.wrap?.remove(); orb.removeAttribute('data-bb-orb-adopted') }
+      liveOrbs.clear()
       domImages.clear()
       lastActiveMood.clear()
       doneUntil.clear()

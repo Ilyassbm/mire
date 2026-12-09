@@ -69,6 +69,11 @@ html:root[data-shell="portal"] {
   --portal-nav-ink-active: var(--mg-text) !important;
   --portal-focus-ring-color: var(--mg-text-2) !important;
 
+  /* Typography: replace Portal condensed display font with clean Mire UI font */
+  --portal-font-display: var(--mg-font) !important;
+  --portal-font-body: var(--mg-font) !important;
+  --portal-font-mono: var(--mg-mono) !important;
+
   /* Direction B flat edge-to-edge geometry (no rail reserve, no outer card margins/shadows) */
   --global-nav-width: 0px !important;
   --portal-rail-reserve: 0px !important;
@@ -158,6 +163,88 @@ html:root[data-shell="portal"] [data-page-surface] :is(.page-stage, [data-slot="
   padding-top: 52px !important;
 }
 
+/* ── 3b. Fix Portal Sticky User Bubble Overlap & #bb-pill Clearance ── */
+html:root[data-shell="portal"] [data-slot="aui_user-message-root"] {
+  position: static !important;
+  top: auto !important;
+  padding-block: 0 !important;
+}
+html:root[data-shell="portal"] [data-sticky-prompt-clip] {
+  clip-path: none !important;
+}
+html:root[data-shell="portal"] [data-slot="aui_sticky-prompt-edge"] {
+  display: none !important;
+}
+html:root[data-shell="portal"] [data-slot="aui_thread-viewport"] {
+  padding-top: 50px !important;
+}
+
+/* ── 3c. Clean Mire Portal Sidebar (flat monochrome, compact head, single footer, Bloub orbs) ── */
+html:root[data-shell="portal"] .portal-sidebar {
+  background: var(--mg-surface) !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+html:root[data-shell="portal"] .portal-sidebar-content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding-inline: 10px !important;
+  gap: 8px !important;
+}
+html:root[data-shell="portal"] .portal-sidebar-head {
+  margin-inline: -10px !important;
+  padding: 4px 12px 2px !important;
+  align-items: center !important;
+}
+html:root[data-shell="portal"] .portal-sidebar-wordmark {
+  font-family: var(--mg-font) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.25 !important;
+}
+/* Strip noisy Portal agent card gradients/textures and colored selection rings */
+html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"] {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+}
+html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"]::before {
+  display: none !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"]:hover {
+    background: var(--mg-hover) !important;
+  }
+}
+/* Single clean footer in Portal mode: hide legacy #mf-footer so #mg-usage-limits + #mg-b-foot sit cleanly */
+html:root[data-shell="portal"] .portal-sidebar #mf-footer {
+  display: none !important;
+}
+html:root[data-shell="portal"] .portal-sidebar > #mg-usage-limits {
+  margin-top: 0 !important;
+  flex-shrink: 0 !important;
+}
+/* Bloub-adopted AgentOrb: hide Portal cyanotype artwork and let Bloub SVG render cleanly */
+html:root[data-shell="portal"] [data-slot="agent-orb"][data-bb-orb-adopted] {
+  position: relative !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+html:root[data-shell="portal"] [data-slot="agent-orb"][data-bb-orb-adopted] > :not([data-bloub-wrap]) {
+  display: none !important;
+}
+/* Right side-panel: keep Mire flat surface & move floating + clear of bot-panel close button */
+html:root[data-shell="portal"] .portal-overview {
+  background: var(--mg-surface) !important;
+  padding: 0 !important;
+}
+html:root[data-shell="portal"] .portal-panel-floating-tools {
+  top: 12px !important;
+  right: 52px !important;
+}
+
 /* Keep Mire's clean hairline composer inside Portal (no spectrum bottom bar) */
 html:root[data-shell="portal"] .portal-composer-edge {
   display: none !important;
@@ -170,6 +257,9 @@ html:root[data-shell="portal"] [data-redesigned-composer] [data-slot="composer-s
 }
 
 /* ── 4. Monochrome Switches, Segmented Controls & Primary Buttons in Portal ── */
+html:root[data-shell="portal"] [data-slot="switch"] {
+  border-radius: 9999px !important;
+}
 html:root[data-shell="portal"] [data-slot="switch"][data-state="checked"] {
   background-color: var(--mg-bot-accent, var(--mg-primary)) !important;
   border-color: transparent !important;
