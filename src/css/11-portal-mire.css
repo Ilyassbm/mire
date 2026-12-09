@@ -175,11 +175,11 @@ html:root[data-shell="portal"] [data-sticky-prompt-clip] {
 html:root[data-shell="portal"] [data-slot="aui_sticky-prompt-edge"] {
   display: none !important;
 }
-html:root[data-shell="portal"] [data-slot="aui_thread-viewport"] {
-  padding-top: 50px !important;
+html:root[data-shell="portal"] [data-slot="aui_thread-viewport"] > div {
+  padding-top: 52px !important;
 }
 
-/* ── 3c. Clean Mire Portal Sidebar (flat monochrome, compact head, single footer, Bloub orbs) ── */
+/* ── 3c. Clean Mire Portal Sidebar (Grok-like Bot Roster, Instance Filter, Hero Strip) ── */
 html:root[data-shell="portal"] .portal-sidebar {
   background: var(--mg-surface) !important;
   display: flex !important;
@@ -189,25 +189,27 @@ html:root[data-shell="portal"] .portal-sidebar-content {
   flex: 1 1 auto !important;
   min-height: 0 !important;
   padding-inline: 10px !important;
-  gap: 8px !important;
+  gap: 6px !important;
 }
 html:root[data-shell="portal"] .portal-sidebar-head {
   margin-inline: -10px !important;
-  padding: 4px 12px 2px !important;
+  padding: 2px 10px 2px !important;
   align-items: center !important;
+  justify-content: flex-end !important;
+  min-height: 28px !important;
 }
 html:root[data-shell="portal"] .portal-sidebar-wordmark {
-  font-family: var(--mg-font) !important;
-  font-size: 14px !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.015em !important;
-  line-height: 1.25 !important;
+  display: none !important;
 }
-/* Strip noisy Portal agent card gradients/textures and colored selection rings */
+/* Strip Portal's SVG agent card outlines and noisy card gradients */
+html:root[data-shell="portal"] .portal-agent-outline {
+  display: none !important;
+}
 html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"] {
   background: transparent !important;
-  border: 1px solid transparent !important;
+  border: 0 !important;
   box-shadow: none !important;
+  border-radius: var(--mg-r-button) !important;
 }
 html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"]::before {
   display: none !important;
@@ -216,6 +218,32 @@ html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"]::befo
   html:root[data-shell="portal"] .portal-sidebar [data-slot="agent-heading"]:hover {
     background: var(--mg-hover) !important;
   }
+}
+/* Grok-like Bot Roster mode (default): hide nested recent discussions, bulky New Chat bar & mirrored hero sources */
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar .portal-agent-sessions,
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar [data-slot="new-session-split"],
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar [data-mg-hero-src="1"],
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar .portal-machine-row {
+  display: none !important;
+}
+html:root[data-shell="portal"] .portal-sidebar [data-slot="gateway-group"][data-mg-inst-hidden="1"] {
+  display: none !important;
+}
+/* Grok-like Bot Rows: 42px animated Bloub mascot + crisp name & role */
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar .portal-agent-chat {
+  padding: 7px 8px !important;
+  gap: 12px !important;
+}
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar .portal-agent-avatar {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+}
+html:root[data-shell="portal"][data-mg-sidebar-mode="grok"] .portal-sidebar .portal-agent-name {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+  color: var(--mg-text) !important;
 }
 /* Single clean footer in Portal mode: hide legacy #mf-footer so #mg-usage-limits + #mg-b-foot sit cleanly */
 html:root[data-shell="portal"] .portal-sidebar #mf-footer {
@@ -235,7 +263,159 @@ html:root[data-shell="portal"] [data-slot="agent-orb"][data-bb-orb-adopted] {
 html:root[data-shell="portal"] [data-slot="agent-orb"][data-bb-orb-adopted] > :not([data-bloub-wrap]) {
   display: none !important;
 }
-/* Right side-panel: keep Mire flat surface & move floating + clear of bot-panel close button */
+
+/* Instance filter pills (#mg-b-instances) */
+#mg-b-instances {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 4px;
+  flex: none;
+}
+.mg-inst-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--mg-hairline);
+  background: transparent;
+  color: var(--mg-text-3);
+  font-family: var(--mg-font);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-inst-pill:active { transform: scale(var(--mg-press-scale, 0.97)); }
+@media (hover: hover) and (pointer: fine) {
+  .mg-inst-pill:hover {
+    background: var(--mg-hover);
+    color: var(--mg-text-2);
+  }
+}
+.mg-inst-pill[data-mg-on="1"] {
+  background: var(--mg-raised-2);
+  border-color: var(--mg-hairline-strong);
+  color: var(--mg-text);
+}
+.mg-inst-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--mg-text-4);
+  flex: none;
+}
+.mg-inst-dot[data-mg-online="1"] {
+  background: #34d399;
+}
+.mg-inst-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Recents toggle button in sidebar header */
+.mg-b-head-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mg-text-3);
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-b-head-btn svg { width: 13px; height: 13px; }
+.mg-b-head-btn:active { transform: scale(var(--mg-press-scale, 0.97)); }
+@media (hover: hover) and (pointer: fine) {
+  .mg-b-head-btn:hover { background: var(--mg-hover); color: var(--mg-text); }
+}
+.mg-b-head-btn[data-mg-on="1"] {
+  background: var(--mg-raised-2);
+  border-color: var(--mg-hairline-strong);
+  color: var(--mg-text);
+}
+
+/* Grok-like Pinned Hero Strip (#mg-b-hero: Lead Bot + Group Chats) */
+#mg-b-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 4px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--mg-hairline);
+  flex: none;
+}
+.mg-hero-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 76px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-hero-tile:active { transform: scale(0.96); }
+@media (hover: hover) and (pointer: fine) {
+  .mg-hero-tile:hover { background: var(--mg-hover); }
+  .mg-hero-tile:hover .mg-hero-face { transform: translateY(-2px) scale(1.04); }
+}
+.mg-hero-face {
+  width: 58px;
+  height: 58px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  transition: transform var(--mg-dur-2) var(--mg-ease-out);
+}
+.mg-hero-img {
+  width: 58px;
+  height: 58px;
+  border-radius: 9999px;
+  object-fit: cover;
+  display: block;
+  box-shadow: inset 0 0 0 1px var(--mg-hairline-strong);
+}
+.mg-hero-group-fallback {
+  width: 58px;
+  height: 58px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: var(--mg-raised-2);
+  border: 1px solid var(--mg-hairline-strong);
+  color: var(--mg-text-2);
+  font-size: 16px;
+  font-weight: 600;
+}
+.mg-hero-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mg-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mg-text-2);
+}
+.mg-hero-tile[data-mg-active="1"] .mg-hero-name,
+.mg-hero-tile:hover .mg-hero-name {
+  color: var(--mg-text);
+}
+
+/* Right side-panel: Mire flat surface, always-visible tab close & 1-click #mg-preview-close */
 html:root[data-shell="portal"] .portal-overview {
   background: var(--mg-surface) !important;
   padding: 0 !important;
@@ -244,8 +424,45 @@ html:root[data-shell="portal"] .portal-panel-floating-tools {
   top: 12px !important;
   right: 52px !important;
 }
+html:root[data-shell="portal"] [data-mg-side-panel-strip="1"] [data-tree-tab]:not([data-tree-tab="portal-overview"]) [data-slot="pane-tab-close"] {
+  position: static !important;
+  opacity: 0.72 !important;
+  pointer-events: auto !important;
+  margin-left: 2px !important;
+}
+html:root[data-shell="portal"] [data-mg-side-panel-strip="1"] [data-tree-tab]:not([data-tree-tab="portal-overview"]) [data-slot="pane-tab-close"]:hover {
+  opacity: 1 !important;
+}
+#mg-preview-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  margin: auto 8px auto 4px;
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid var(--mg-hairline-strong);
+  background: var(--mg-raised);
+  color: var(--mg-text-2);
+  font-family: var(--mg-font);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+#mg-preview-close svg { width: 12px; height: 12px; flex: none; }
+#mg-preview-close:active { transform: scale(var(--mg-press-scale, 0.97)); }
+@media (hover: hover) and (pointer: fine) {
+  #mg-preview-close:hover {
+    background: var(--mg-raised-2);
+    border-color: var(--mg-hairline-bold);
+    color: var(--mg-text);
+  }
+}
 
-/* Keep Mire's clean hairline composer inside Portal (no spectrum bottom bar) */
+/* ── 3d. Mire 2-Row Composer inside Portal (prevents 1-line overlap/cramping) ── */
 html:root[data-shell="portal"] .portal-composer-edge {
   display: none !important;
 }
@@ -253,7 +470,48 @@ html:root[data-shell="portal"] [data-redesigned-composer] [data-slot="composer-s
   border: 1px solid var(--mg-hairline-strong) !important;
   border-radius: var(--mg-r-composer) !important;
   background: var(--mg-well) !important;
-  padding-bottom: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+html:root[data-shell="portal"] [data-redesigned-composer] [data-slot="composer-fade"] {
+  min-height: 0 !important;
+  padding: 10px 12px 8px !important;
+}
+html:root[data-shell="portal"] [data-portal-composer] .portal-composer-body:not([data-dictating]):not([data-voice-active]) {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  grid-template-areas:
+    "q q q"
+    "chips chips chips"
+    "field field field"
+    "add . tools" !important;
+  row-gap: 6px !important;
+  column-gap: 8px !important;
+  align-items: center !important;
+  padding: 0 !important;
+}
+html:root[data-shell="portal"] [data-portal-composer] .portal-composer-body:not([data-dictating]):not([data-voice-active]) .portal-composer-field {
+  grid-area: field !important;
+  min-height: 28px !important;
+  width: 100% !important;
+  padding: 2px 2px 4px !important;
+}
+html:root[data-shell="portal"] [data-portal-composer] .portal-composer-body:not([data-dictating]):not([data-voice-active]) .portal-composer-add {
+  grid-area: add !important;
+  align-self: center !important;
+}
+html:root[data-shell="portal"] [data-portal-composer] .portal-composer-body:not([data-dictating]):not([data-voice-active]) .portal-composer-tools {
+  grid-area: tools !important;
+  align-self: center !important;
+  justify-self: end !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+html:root[data-shell="portal"] [data-redesigned-composer] [data-slot="composer-rich-input"] {
+  min-height: 1.5lh !important;
+  line-height: 1.5 !important;
+  padding: 0 !important;
 }
 
 /* ── 4. Monochrome Switches, Segmented Controls & Primary Buttons in Portal ── */

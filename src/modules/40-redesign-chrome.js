@@ -59,7 +59,7 @@ function extractSessionIdFromPane(paneId) {
 }
 
 function isNonBotTab(paneId) {
-  return /^(?:home|terminal|files|review|diff|logs|browser|preview|artifacts|settings|capabilities|messaging|scheduled|agents|connectors|mcp|skills)(?:$|:)/i.test(
+  return /^(?:portal-overview|overview|preview-tile|home|terminal|files|review|diff|logs|browser|preview|artifacts|settings|capabilities|messaging|scheduled|agents|connectors|mcp|skills)(?:$|:)/i.test(
     String(paneId || '').trim()
   )
 }
@@ -175,10 +175,13 @@ function syncMiniBloubTabs() {
   const waitCounts = waitingCountsBySession()
 
   for (const strip of strips) {
+    // Never paint bot micro-Bloubs inside the Portal right side-panel strip (Overview / file previews / browser)
+    const isSidePanelStrip = Boolean(strip.querySelector('[data-tree-tab="portal-overview"]'))
+
     for (const tab of strip.querySelectorAll('[data-tree-tab]')) {
       const paneId = tab.getAttribute('data-tree-tab') || ''
 
-      if (!paneId || isNonBotTab(paneId)) {
+      if (!paneId || isSidePanelStrip || isNonBotTab(paneId)) {
         tab.querySelector('.mg-tab-bloub')?.remove()
         tab.querySelector('.mg-tab-badge')?.remove()
         delete tab.dataset.mgTabBloub
