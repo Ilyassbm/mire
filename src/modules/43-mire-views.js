@@ -320,6 +320,34 @@ async function mvFetchAllNotifications(force = false) {
         } catch {
           // cron.manage optional
         }
+
+        // 2b. Reflex proactive authority-blocked alerts (optional, 48h window)
+        try {
+          const res = await mvReq('plugin.hermes-reflex.audit.list', { limit: 15, kind: 'blocked', profile: p.name }, 6000)
+          const entries = Array.isArray(res?.entries) ? res.entries : []
+          for (const a of entries) {
+            const ts = mvToEpochMs(a.at)
+            if (!ts || ts < recentCutoff) continue
+            const key = `reflex:blocked:${p.name}:${a.id || ts}`
+            collected.push({
+              id: key,
+              dedupeKey: key,
+              source: 'reflex',
+              kind: 'error',
+              title: a.summary || 'Proactive action blocked',
+              preview: a.detail || 'Blocked by Reflex authority boundary',
+              profile: p.name,
+              profileTitle: p.title,
+              profileColor: p.color,
+              delivered_at: ts,
+              session_id: '',
+              unread: !readIds.has(key),
+              running: false
+            })
+          }
+        } catch {
+          // hermes-reflex optional
+        }
       })
     )
 
@@ -1849,6 +1877,11 @@ function mvActivateNotifItem(item) {
     try {
       item.focusCard.scrollIntoView({ behavior: 'smooth', block: 'center' })
     } catch {}
+    return
+  }
+  if (item.source === 'reflex') {
+    if (item.unread) void mvMarkNotifRead(item)
+    window.dispatchEvent(new CustomEvent('hermes-reflex:open', { detail: { profile: item.profile, tab: 'activity' } }))
     return
   }
   if (item.unread) void mvMarkNotifRead(item)
