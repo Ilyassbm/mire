@@ -984,16 +984,16 @@ function findRosterGroupRows(list) {
   for (const btn of list.querySelectorAll('button')) {
     if (btn.id === 'bb-hero' || btn.closest('#bb-pinned-bar') || btn.hasAttribute('data-roster-key')) continue
     if (btn.hasAttribute('data-bb-group-act')) continue
-    const titleEl = btn.querySelector('.truncate.font-medium')
-    if (!titleEl) continue
+    const isCanonical = btn.getAttribute('data-slot') === 'canonical-group-row'
     const isTagged = btn.hasAttribute('data-bb-group-row')
     const hasOrg = Boolean(btn.querySelector('.codicon-organization'))
     const hasStack = Boolean(btn.querySelector('[data-avatar-stack]'))
     // Hermes' GroupRow with a custom room.image replaces .codicon-organization with an <img>
     // while keeping draggable="true" and no data-roster-key (only BotRow and GroupRow are draggable).
     const isDraggableGroup = btn.getAttribute('draggable') === 'true'
-    if (!isTagged && !hasOrg && !hasStack && !isDraggableGroup) continue
-    const rawName = btn.getAttribute('data-bb-group-name') || titleEl.textContent?.trim() || ''
+    if (!isCanonical && !isTagged && !hasOrg && !hasStack && !isDraggableGroup) continue
+    const titleEl = btn.querySelector('.truncate.font-medium') || btn.querySelector('span.truncate')
+    const rawName = btn.getAttribute('data-bb-group-name') || titleEl?.textContent?.trim() || btn.getAttribute('aria-label')?.trim() || ''
     if (!rawName) continue
     __set(btn, 'data-bb-group-row', '')
     __set(btn, 'data-bb-group-name', rawName)
@@ -1840,7 +1840,7 @@ function renderHero() {
     const disp = pref.title || g.name
     if (nm && nm.textContent !== disp) nm.textContent = disp
     tile.title = `${disp} (right-click to customize or unpin)`
-    const gAct = g.btn.className.includes('row-active')
+    const gAct = g.btn.className.includes('row-active') || g.btn.getAttribute('aria-current') === 'page'
     tile.toggleAttribute('data-active', gAct)
     let holder = pinnedGroupStates.get(g.name)
     if (!holder) { holder = { sig: '', avs: [] }; pinnedGroupStates.set(g.name, holder) }

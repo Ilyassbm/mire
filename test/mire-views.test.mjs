@@ -135,3 +135,10 @@ test('mvCurrentRoute reads hash routes and strips query strings and trailing sla
   mod.window.location = { hash: '#/', pathname: '/' }
   assert.equal(mod.mvCurrentRoute(), '/')
 })
+
+test('mvResolveReturnRoute restores the previous session instead of opening a blank chat', () => {
+  assert.equal(mod.mvResolveReturnRoute('/sess-123', 'sess-old', 'sess-live'), '/sess-123')
+  assert.equal(mod.mvResolveReturnRoute('/', 'sess-old', 'sess-live'), '/sess-live')
+  assert.equal(mod.mvResolveReturnRoute('/artifacts', 'sess-old', ''), '/sess-old')
+  assert.equal(mod.mvResolveReturnRoute('/', '', ''), '/')
+})

@@ -3,7 +3,7 @@
 // while keeping Classic shell's Grok-like Bots sidebar, composer, tab bar, and bot-panel intact.
 
 const MV_ICON_LIBRARY =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>'
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg>'
 const MV_ICON_ROUTINES =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
 const MV_ICON_BELL =
@@ -1051,11 +1051,37 @@ function mvRoutePageLabel(route = mvCurrentRoute()) {
   return ''
 }
 
+let mvLastChatRoute = ''
+let mvLastSessionId = ''
+
+function mvTrackChatLocation() {
+  const route = mvCurrentRoute()
+  const sid = String(sdk.host?.state?.focusedStoredSessionId?.get?.() || '').trim()
+  if (sid) mvLastSessionId = sid
+  if (!mvRoutePageLabel(route)) {
+    mvLastChatRoute = route || '/'
+  }
+}
+
+function mvResolveReturnRoute(lastRoute, lastSessionId, liveSessionId) {
+  const route = String(lastRoute || '').trim()
+  if (route && route !== '/' && !mvRoutePageLabel(route)) {
+    return route
+  }
+  const sid = String(liveSessionId || lastSessionId || '').trim()
+  if (sid) {
+    return `/${encodeURIComponent(sid)}`
+  }
+  return '/'
+}
+
 function mvReturnToChats() {
+  const liveSid = String(sdk.host?.state?.focusedStoredSessionId?.get?.() || '').trim()
+  const target = mvResolveReturnRoute(mvLastChatRoute, mvLastSessionId, liveSid)
   if (typeof sdk.host?.navigate === 'function') {
-    sdk.host.navigate('/')
+    sdk.host.navigate(target)
   } else {
-    window.location.hash = '#/'
+    window.location.hash = `#${target}`
   }
   window.setTimeout(() => syncOptionBChrome(), 40)
 }
@@ -1074,6 +1100,7 @@ function mvFocusNonMireTab() {
 
 // ── Workspace & route openers ───────────────────────────────────────────────
 function mvOpenWorkspace(id, title, renderFn, fallbackRoute) {
+  mvTrackChatLocation()
   if (mvActiveViewId() === id && !mvRoutePageLabel()) {
     if (mvFocusNonMireTab()) {
       window.setTimeout(() => syncOptionBChrome(), 50)
@@ -1081,7 +1108,7 @@ function mvOpenWorkspace(id, title, renderFn, fallbackRoute) {
     }
   }
   if (mvRoutePageLabel()) {
-    sdk.host?.navigate?.('/')
+    mvReturnToChats()
   }
   if (typeof sdk.host?.openWorkspace === 'function') {
     try {
@@ -1107,6 +1134,7 @@ const mvOpenLibrary = () => {
     mvReturnToChats()
     return
   }
+  mvTrackChatLocation()
   sdk.host?.navigate?.('/artifacts')
   window.setTimeout(() => syncOptionBChrome(), 40)
 }
@@ -1119,6 +1147,7 @@ const mvOpenSettings = () => {
     mvReturnToChats()
     return
   }
+  mvTrackChatLocation()
   if (typeof sdk.host?.navigate === 'function') {
     sdk.host.navigate('/settings')
   } else {
@@ -1127,13 +1156,9 @@ const mvOpenSettings = () => {
   window.setTimeout(() => syncOptionBChrome(), 40)
 }
 
-// ── Option B: Mini-Icon Bar in the 34px Sidebar Titlebar + ← Chats Page Back Bar ──
-function mvFindTitlebarHost() {
-  return (
-    document.querySelector('[data-bb-left-zone]') ||
-    document.querySelector('[data-zone-pane="sessions"]') ||
-    document.querySelector('[data-slot="sidebar"]')
-  )
+// ── Unified Bottom Footer Icon Bar (#mf-footer) + ← Chats Page Back Bar ──
+function mvFindFooterHost() {
+  return document.getElementById('mf-footer')
 }
 
 function mvActiveViewId() {
@@ -1188,10 +1213,10 @@ function syncPageBackBar() {
     return
   }
 
-  const hostEl =
-    document.querySelector('[data-zone-pane="workspace"]') ||
-    document.querySelector('[data-slot="page-search-shell"]')?.parentElement ||
-    document.body
+  // Mount inside Hermes' workspace-page-layer so the back bar sits strictly in the
+  // right page pane's 34px top strip (never floating over the sidebar or page search bar).
+  const pageLayer = document.querySelector('[data-slot="workspace-page-layer"]')
+  const hostEl = pageLayer || document.body
 
   if (!back || back.parentElement !== hostEl) {
     back?.remove()
@@ -1221,32 +1246,34 @@ function syncPageBackBar() {
   if (titleEl && titleEl.textContent !== label) {
     titleEl.textContent = label
   }
-  const rect = hostEl === document.body ? null : hostEl.getBoundingClientRect()
-  const needsInset = hostEl === document.body || (rect ? rect.left < 96 : false)
-  back.dataset.mgFixed = hostEl === document.body ? '1' : '0'
+  const rect = pageLayer ? pageLayer.getBoundingClientRect() : null
+  const needsInset = !pageLayer || (rect ? rect.left < 90 : false)
+  back.dataset.mgFixed = pageLayer ? '0' : '1'
   back.dataset.mgInset = needsInset ? '1' : '0'
 }
 
 function syncOptionBChrome() {
-  const hostEl = mvFindTitlebarHost()
-  if (hostEl) {
+  mvTrackChatLocation()
+  const foot = mvFindFooterHost()
+  if (foot) {
     let bar = document.getElementById('mg-views-bar')
     const active = mvActiveViewId()
     const sig = `${active}:${mvBadgeState.unread}:${mvBadgeState.routineAlert ? 1 : 0}`
 
-    if (!bar || bar.parentElement !== hostEl) {
+    if (!bar || bar.parentElement !== foot || bar !== foot.firstElementChild) {
       bar?.remove()
       bar = document.createElement('div')
       bar.id = 'mg-views-bar'
       bar.setAttribute('role', 'toolbar')
       bar.setAttribute('aria-label', 'Mire views')
-      hostEl.appendChild(bar)
+      foot.prepend(bar)
       bar.dataset.mgSig = ''
     }
 
-    const hostW = hostEl.clientWidth
-    const compact = hostW > 0 && hostW < 224 ? '1' : '0'
+    const footW = foot.clientWidth
+    const compact = footW > 0 && footW < 224 ? '1' : '0'
     if (bar.dataset.mgCompact !== compact) bar.dataset.mgCompact = compact
+    if (foot.dataset.mgUnifiedDock !== '1') foot.dataset.mgUnifiedDock = '1'
 
     if (bar.dataset.mgSig !== sig) {
       bar.dataset.mgSig = sig
@@ -1291,11 +1318,11 @@ MODULES.push({
         }
         for (const n of r.addedNodes) {
           if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-page-back') continue
-          if (n.matches?.('[data-bb-left-zone], [data-zone-pane="sessions"], [data-zone-pane="workspace"], [data-slot="sidebar"]')) {
+          if (n.id === 'mf-footer' || n.matches?.('[data-slot="workspace-page-layer"], [data-bb-left-zone], [data-slot="sidebar"]')) {
             schedule()
             return
           }
-          if (n.childElementCount > 0 && n.querySelector?.('[data-bb-left-zone], [data-zone-pane="workspace"]')) {
+          if (n.childElementCount > 0 && n.querySelector?.('#mf-footer, [data-slot="workspace-page-layer"]')) {
             schedule()
             return
           }
@@ -1313,9 +1340,11 @@ MODULES.push({
     const onRoute = () => schedule()
     window.addEventListener('hashchange', onRoute)
     window.addEventListener('popstate', onRoute)
+    const unsubSid = sdk.host?.state?.focusedStoredSessionId?.listen?.(() => mvTrackChatLocation())
     cleanups.push(() => {
       window.removeEventListener('hashchange', onRoute)
       window.removeEventListener('popstate', onRoute)
+      if (typeof unsubSid === 'function') unsubSid()
     })
 
     const onBadge = () => syncOptionBChrome()

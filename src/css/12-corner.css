@@ -8,9 +8,7 @@
    measures the zoom and publishes where their centre line and right edge fall
    in page pixels, so the row lines up with them at any zoom. */
 [data-titlebar-cluster="left"] {
-  align-items: center !important; gap: 0 !important; height: 24px;
-  top: calc(var(--mg-lights-y, 17px) - 12px) !important; left: var(--mg-lights-x, 82px) !important;
-  translate: none !important;
+  display: none !important;
 }
 [data-titlebar-cluster="left"] > button {
   width: 24px !important; height: 24px !important; border-radius: var(--mg-r-tag) !important;
