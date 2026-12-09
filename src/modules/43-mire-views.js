@@ -1455,6 +1455,15 @@ const MV_ICON_UPDATE =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg>'
 const MV_ICON_HELP =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+const MV_ICON_REFLEX =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+
+function mvOpenReflex() {
+  if (mvRoutePageLabel()) {
+    mvReturnToChats()
+  }
+  window.dispatchEvent(new CustomEvent('hermes-reflex:open'))
+}
 
 // ── Account Pill Upward Popover Menu with Submenus (#mg-acct-menu) ──────────
 let mvAcctMenuEl = null
@@ -1672,6 +1681,7 @@ function mvOpenAcctMenu(pillEl) {
   const wsSub = document.createElement('div')
   wsSub.className = 'mg-am-sub'
   wsSub.append(
+    mvMakeMenuBtn('Reflex', { icon: MV_ICON_REFLEX, kbd: '⌥⇧X', onClick: () => { mvCloseAcctMenu(); mvOpenReflex() } }),
     mvMakeMenuBtn('Library', { icon: MV_ICON_LIBRARY, kbd: '⌥⇧L', onClick: () => { mvCloseAcctMenu(); mvOpenLibrary() } }),
     mvMakeMenuBtn('Connectors & Skills', { icon: MV_ICON_WORKSPACE, onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/capabilities?tab=connectors') } }),
     mvMakeMenuBtn('Command Center', { onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/command-center') } }),
@@ -2412,6 +2422,7 @@ MODULES.push({
       if (key === 'l') { event.preventDefault(); mvOpenLibrary() }
       else if (key === 'r') { event.preventDefault(); mvOpenRoutines() }
       else if (key === 'n') { event.preventDefault(); mvOpenNotifications() }
+      else if (key === 'x') { event.preventDefault(); mvOpenReflex() }
     }
     window.addEventListener('keydown', onKey, true)
     cleanups.push(() => window.removeEventListener('keydown', onKey, true))
