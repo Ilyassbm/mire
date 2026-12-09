@@ -762,6 +762,134 @@ function CronSection({ profile }) {
   })
 }
 
+const IconMonitor = () => jsx(Svg, { children: [jsx('rect', { x: 2, y: 3, width: 20, height: 14, rx: 2 }, 'a'), jsx('path', { d: 'M8 21h8M12 17v4' }, 'b')] })
+
+function ScreenSection({ profile }) {
+  const qc = useQueryClient()
+  const [busyAction, setBusyAction] = useState('')
+  const q = useQuery({
+    queryKey: [ID, 'screen-status', profile],
+    queryFn: async () => {
+      try {
+        return await req('display.status', { profile }, 8000)
+      } catch (e) {
+        const msg = String(e?.message || e || '')
+        if (/method not found|-32601|unknown method/i.test(msg)) return { unsupported: true }
+        return null
+      }
+    },
+    staleTime: 15000,
+    retry: false
+  })
+
+  const st = q.data
+  if (!st || st.unsupported || st.supported === false) return null
+
+  const running = Boolean(st.running)
+  const installed = st.installed !== false
+  const tone = !installed ? 'missing' : running ? 'live' : 'off'
+  const subtitle = !installed ? 'Not installed' : running ? (st.display ? `Live · ${st.display}` : 'Live · ready') : 'Screen is off'
+
+  const openNativeScreen = () => {
+    const conn = String(host.state?.connectionId?.get?.() || 'local').trim() || 'local'
+    const candidates = [
+      `plugin-workspace:hermes-bots:screen:${conn}::${profile}`,
+      `plugin-workspace:hermes-bots:screen:${profile}`
+    ]
+    for (const pid of candidates) {
+      try {
+        if (typeof host.paneVisibility === 'function' && host.paneVisibility(pid)) {
+          host.revealPane?.(pid)
+        }
+      } catch {}
+    }
+    // Also check if Hermes mounted a ScreenPortal button for this bot in the sidebar
+    const portalBtn = document.querySelector('[data-slot="sidebar"] button[aria-label*="Screen"], [data-slot="sidebar"] button[aria-label*="Écran"]')
+    if (portalBtn) {
+      portalBtn.click()
+      return true
+    }
+    return false
+  }
+
+  const startOrStop = async action => {
+    setBusyAction(action)
+    try {
+      await req(action === 'start' ? 'display.start' : 'display.stop', { profile }, 20000)
+      await q.refetch()
+      qc.invalidateQueries({ queryKey: [ID, 'screen-status'] })
+      if (action === 'start') {
+        say('Bot screen started')
+        openNativeScreen()
+      } else {
+        say('Bot screen stopped')
+      }
+    } catch (e) {
+      say(errMsg(e), 'error')
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  return jsxs('div', {
+    children: [
+      jsx(GroupHead, {
+        title: 'Screen',
+        right: running
+          ? jsx('button', {
+              type: 'button',
+              className: 'bp-link',
+              disabled: Boolean(busyAction),
+              onClick: () => void startOrStop('stop'),
+              children: busyAction === 'stop' ? 'Stopping…' : 'Stop'
+            })
+          : null
+      }),
+      jsx(CardList, {
+        children: jsxs('div', {
+          className: 'bp-screen-row',
+          children: [
+            jsxs('span', {
+              className: 'bp-screen-ic',
+              children: [
+                jsx(IconMonitor, {}),
+                jsx('span', { className: `bp-screen-dot bp-screen-dot-${tone}` })
+              ]
+            }),
+            jsxs('span', {
+              className: 'bp-tx',
+              children: [
+                jsx('span', { className: 'bp-t1', children: 'Virtual display' }),
+                jsx('span', { className: 'bp-t2', children: subtitle })
+              ]
+            }),
+            running
+              ? jsx('button', {
+                  type: 'button',
+                  className: 'bp-pill-btn',
+                  onClick: () => {
+                    if (!openNativeScreen()) {
+                      say('Right-click the bot in the sidebar → Open Screen', 'info')
+                    }
+                  },
+                  children: 'Open'
+                })
+              : installed
+                ? jsx('button', {
+                    type: 'button',
+                    className: 'bp-pill-btn',
+                    disabled: Boolean(busyAction),
+                    onClick: () => void startOrStop('start'),
+                    children: busyAction === 'start' ? 'Starting…' : 'Start'
+                  })
+                : null
+          ]
+        })
+      })
+    ]
+  })
+}
+
 function LibraryOverview({ desc, onJump }) {
   const skills = desc?.skills || []
   const toolsets = desc?.toolsets || []
@@ -1414,6 +1542,7 @@ function BotPanel() {
         ? jsxs('div', {
             className: 'bp-body',
             children: [
+              jsx(ScreenSection, { profile }),
               jsx(WorkSection, { canonical: prow?.canonical_session || null, profile, title }),
               jsx(CronSection, { profile }),
               jsx(FilesSection, { fallbackSessionId: prow?.last_session?.id || prow?.canonical_session?.resolved_id || null, profile }),
@@ -1524,6 +1653,11 @@ const CSS = `
 .bp-danger{color:var(--mg-text-3,#8e8e8e)}
 .bp-muted{font-size:12.5px;color:var(--mg-text-3,#8e8e8e);padding:8px 10px}
 .bp-warn{font-size:12px;display:flex;flex-direction:column;gap:6px;padding:8px;margin:4px 8px;border:1px solid var(--mg-hairline-strong,rgba(255,255,255,.11));border-radius:10px}
+.bp-screen-row{display:flex;align-items:center;gap:10px;padding:7px 8px}
+.bp-screen-ic{position:relative;width:28px;height:28px;border-radius:8px;background:var(--mg-raised-2,#262626);color:var(--mg-text-2,#b0b0b0);display:grid;place-items:center;flex:none}
+.bp-screen-dot{position:absolute;right:-2px;top:-2px;width:8px;height:8px;border-radius:9999px;border:2px solid var(--mg-raised,#1c1c1e);background:var(--mg-text-4,#666)}
+.bp-screen-dot-live{background:#3fb26b}
+.bp-screen-dot-missing{background:#f5b942}
 `
 
 export default {

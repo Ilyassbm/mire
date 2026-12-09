@@ -59,7 +59,7 @@ function extractSessionIdFromPane(paneId) {
 }
 
 function isNonBotTab(paneId) {
-  return /^(?:portal-overview|overview|preview-tile|home|terminal|files|review|diff|logs|browser|preview|artifacts|settings|capabilities|messaging|scheduled|agents|connectors|mcp|skills)(?:$|:)/i.test(
+  return /^(?:plugin-workspace:mire:|plugin-workspace:hermes-bots:screen:|portal-overview|overview|preview-tile|home|terminal|files|review|diff|logs|browser|preview|artifacts|settings|capabilities|messaging|scheduled|agents|connectors|mcp|skills)(?:$|:)/i.test(
     String(paneId || '').trim()
   )
 }
