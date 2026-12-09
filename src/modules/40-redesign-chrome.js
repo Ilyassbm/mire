@@ -175,13 +175,10 @@ function syncMiniBloubTabs() {
   const waitCounts = waitingCountsBySession()
 
   for (const strip of strips) {
-    // Never paint bot micro-Bloubs inside the Portal right side-panel strip (Overview / file previews / browser)
-    const isSidePanelStrip = Boolean(strip.querySelector('[data-tree-tab="portal-overview"]'))
-
     for (const tab of strip.querySelectorAll('[data-tree-tab]')) {
       const paneId = tab.getAttribute('data-tree-tab') || ''
 
-      if (!paneId || isSidePanelStrip || isNonBotTab(paneId)) {
+      if (!paneId || isNonBotTab(paneId)) {
         tab.querySelector('.mg-tab-bloub')?.remove()
         tab.querySelector('.mg-tab-badge')?.remove()
         delete tab.dataset.mgTabBloub

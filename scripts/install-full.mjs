@@ -103,6 +103,37 @@ try {
     }
   }
 
+  // Hermes v1.0.0 defaults to the Portal shell; switch shared UI preferences to Classic shell
+  // so Mire's full layout (Grok-like Bots sidebar, 2-row composer, tab bar, bot-panel) stays active.
+  const uiPrefsPath = path.join(hermesHome, 'ui-preferences.json')
+
+  try {
+    let prefs = { version: 1, generation: `mire-${Date.now()}`, revision: 0, values: {} }
+
+    if (fs.existsSync(uiPrefsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(uiPrefsPath, 'utf8'))
+
+      if (parsed && typeof parsed === 'object') {
+        prefs = {
+          ...parsed,
+          values: parsed.values && typeof parsed.values === 'object' ? { ...parsed.values } : {}
+        }
+      }
+    }
+
+    if (prefs.values['hermes.desktop.agentShell.v1'] !== 'false') {
+      prefs.values['hermes.desktop.agentShell.v1'] = 'false'
+      prefs.revision = (Number(prefs.revision) || 0) + 1
+      const tmp = `${uiPrefsPath}.mire-${process.pid}.tmp`
+
+      fs.writeFileSync(tmp, `${JSON.stringify(prefs, null, 2)}\n`)
+      fs.renameSync(tmp, uiPrefsPath)
+      console.log('set       hermes.desktop.agentShell.v1 = false (classic shell)')
+    }
+  } catch {
+    // non-fatal if ui-preferences.json is locked or unreadable
+  }
+
   // Ensure Generative UI support is installed and enabled when the Hermes CLI is available.
   const genuiDir = path.join(os.homedir(), '.hermes', 'plugins', 'hermes-genui')
 

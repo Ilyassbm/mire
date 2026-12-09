@@ -197,7 +197,7 @@ export const CONSOLE_ALLOW = [
 ]
 
 const isError = event =>
-  event.type === 'error' || event.type === 'pageerror' || (event.type === 'warning' && /^\[monograph\].*(skipped|failed)/.test(event.text))
+  event.type === 'error' || event.type === 'pageerror' || (event.type === 'warning' && /^\[(mire|monograph)\].*(skipped|failed)/.test(event.text))
 
 export function consoleErrorsSince(mark = 0, allow = []) {
   return consoleEvents
@@ -321,9 +321,9 @@ export async function boot(suite = {}) {
     const skins = path.join(sandbox.hermesHome, 'skins')
 
     fs.mkdirSync(skins, { recursive: true })
-    fs.copyFileSync(path.join(import.meta.dirname, '..', 'skin', 'monograph.yaml'), path.join(skins, 'monograph.yaml'))
-    extra = /^display:\s*$/m.test(extra) ? extra.replace(/^display:\s*$/m, 'display:\n  skin: monograph') : `${extra}${extra && !extra.endsWith('\n') ? '\n' : ''}display:\n  skin: monograph\n`
-    results.notes.push('skin: skin/monograph.yaml installed in the sandbox and selected (display.skin: monograph)')
+    fs.copyFileSync(path.join(import.meta.dirname, '..', 'skin', 'mire.yaml'), path.join(skins, 'mire.yaml'))
+    extra = /^display:\s*$/m.test(extra) ? extra.replace(/^display:\s*$/m, 'display:\n  skin: mire') : `${extra}${extra && !extra.endsWith('\n') ? '\n' : ''}display:\n  skin: mire\n`
+    results.notes.push('skin: skin/mire.yaml installed in the sandbox and selected (display.skin: mire)')
   }
 
   // No update check: it would run git in the Hermes checkout.
@@ -332,7 +332,7 @@ export async function boot(suite = {}) {
 
   // A plain folder with a plugin.js under <HERMES_HOME>/desktop-plugins is
   // loaded and on by default; no config flag (src/contrib/runtime-loader.ts).
-  const installed = path.join(sandbox.hermesHome, 'desktop-plugins', 'monograph', 'plugin.js')
+  const installed = path.join(sandbox.hermesHome, 'desktop-plugins', 'mire', 'plugin.js')
 
   fs.mkdirSync(path.dirname(installed), { recursive: true })
   fs.copyFileSync(PLUGIN, installed)
@@ -447,7 +447,7 @@ export async function boot(suite = {}) {
   if (MOTION === 'off') {
     // The plugin's own stored settings (ctx.storage: hermes.plugin.<id>.<key>).
     await page.evaluate(() => {
-      const key = 'hermes.plugin.monograph.config'
+      const key = 'hermes.plugin.mire.config'
       let saved = {}
 
       try {
@@ -1088,7 +1088,7 @@ export async function hotReload({ gone = false, source = PLUGIN, timeout = 30_00
 export function stubPlugin() {
   const file = path.join(WORK, 'stub-plugin.js')
 
-  fs.writeFileSync(file, "export default { id: 'monograph', name: 'Monograph (rig stand-in)', register() {} }\n")
+  fs.writeFileSync(file, "export default { id: 'mire', name: 'Mire (rig stand-in)', register() {} }\n")
 
   return file
 }

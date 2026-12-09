@@ -3,7 +3,6 @@
  * the Monograph / Grok Bot panel mockup. Clicking the top chat pill (`#bb-pill`,
  * which fires `bb:toggle-bot-panel`) reveals or hides it in any sidebar mode.
  */
-import * as sdk from '@hermes/plugin-sdk'
 import {
   Button, host, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
   Textarea, useQuery, useQueryClient, useValue
@@ -1439,7 +1438,7 @@ function BotPanel() {
 }
 
 const CSS = `
-.bp-root{width:100%;height:100%;box-sizing:border-box;overflow-y:auto;padding:12px 14px 28px;font-size:13px;color:var(--mg-text,var(--ui-text-primary,#f2f2f2));background:var(--mg-surface,var(--ui-bg-sidebar,#161616))}
+.bp-root{height:100%;overflow-y:auto;padding:12px 14px 28px;font-size:13px;color:var(--mg-text,var(--ui-text-primary,#f2f2f2));background:var(--mg-surface,var(--ui-bg-sidebar,#161616))}
 .bp-head{display:flex;justify-content:space-between;align-items:center}
 .bp-round{width:32px;height:32px;border-radius:50%;border:0;background:var(--mg-raised,#262626);color:var(--mg-text-2,#a3a3a3);display:grid;place-items:center;cursor:pointer;transition:background-color 140ms ease,color 140ms ease,transform 140ms ease}
 .bp-round:hover{background:var(--mg-raised-2,#2e2e2e);color:var(--mg-text,#f2f2f2)}
@@ -1527,8 +1526,6 @@ const CSS = `
 .bp-warn{font-size:12px;display:flex;flex-direction:column;gap:6px;padding:8px;margin:4px 8px;border:1px solid var(--mg-hairline-strong,rgba(255,255,255,.11));border-radius:10px}
 `
 
-const OVERVIEW_KEY = `${ID}:overview`
-
 export default {
   id: ID,
   name: 'Bot Panel',
@@ -1544,36 +1541,9 @@ export default {
     let unregister = null
     let disposed = false
     let open = false
-    let overviewPublished = false
-
-    const isPortalOverview = () =>
-      document.documentElement.getAttribute('data-shell') === 'portal' &&
-      typeof sdk.publishOverviewContribution === 'function'
-
-    const syncOverview = () => {
-      if (disposed) return
-      const want = isPortalOverview()
-      if (want && !overviewPublished) {
-        if (unregister) {
-          try { unregister() } catch {}
-          unregister = null
-          open = false
-        }
-        try {
-          sdk.publishOverviewContribution({
-            key: OVERVIEW_KEY,
-            render: () => jsx(InspectorPane, {})
-          })
-          overviewPublished = true
-        } catch {}
-      } else if (!want && overviewPublished) {
-        try { sdk.unpublishOverviewContribution?.(OVERVIEW_KEY) } catch {}
-        overviewPublished = false
-      }
-    }
 
     const sync = () => {
-      if (disposed || isPortalOverview()) return
+      if (disposed) return
       if (open) {
         if (!unregister) {
           unregister = ctx.register({
@@ -1596,11 +1566,6 @@ export default {
       const now = Date.now()
       if (now - lastToggle < 350) return
       lastToggle = now
-      if (isPortalOverview() && typeof host.toggleOverviewPane === 'function') {
-        syncOverview()
-        host.toggleOverviewPane()
-        return
-      }
       if (open && unregister && !paneVis()) open = false
       open = !open
       sync()
@@ -1610,21 +1575,12 @@ export default {
       later(() => { if (open && !paneVis()) host.revealPane?.(PANE_ID) }, 80)
     }
 
-    syncOverview()
-    const shellMo = new MutationObserver(syncOverview)
-    shellMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-shell'] })
-
     window.addEventListener('bb:toggle-bot-panel', toggle)
     ctx.onDispose(() => {
       disposed = true
       if (panelCtx === ctx) panelCtx = null
-      shellMo.disconnect()
       window.removeEventListener('bb:toggle-bot-panel', toggle)
       document.getElementById('bp-styles')?.remove()
-      if (overviewPublished) {
-        try { sdk.unpublishOverviewContribution?.(OVERVIEW_KEY) } catch {}
-        overviewPublished = false
-      }
       try { unregister?.() } catch {}
       unregister = null
     })

@@ -458,9 +458,7 @@ MODULES.push({
         return
       }
 
-      const isPortal = document.documentElement.getAttribute('data-shell') === 'portal'
       const hostEl =
-        (isPortal ? document.querySelector('[data-slot="sidebar"]') : null) ||
         document.querySelector('[data-bb-left-zone]') ||
         document.querySelector('[data-slot="sidebar-content"]') ||
         document.querySelector('[data-slot="sidebar-inner"]')
@@ -469,9 +467,7 @@ MODULES.push({
         return
       }
 
-      const footer =
-        hostEl.querySelector(':scope > #mg-b-foot') ||
-        hostEl.querySelector(':scope > #mf-footer')
+      const footer = hostEl.querySelector(':scope > #mf-footer')
       const nowMs = Date.now()
       const nextKey = usageRenderKey(groups, pinned, nowMs)
       const properlyPlaced =

@@ -644,12 +644,6 @@ function ModelLead(props) {
     return () => { if (cleanup) cleanup() }
   }, [profile, profRev])
 
-  // In Hermes v1.0.0 Portal shell, sessions are already grouped under their agent card;
-  // skip the per-row owner pill so nested chats never show duplicate or stale owner badges.
-  if (document.documentElement.getAttribute('data-shell') === 'portal') {
-    return null
-  }
-
   const profLabel = profileDisplayName(profile)
   // ref stays on the rendered node for closest() lookups; data-model-icon suppresses Monograph's fallback model mark
   return jsx('span', {

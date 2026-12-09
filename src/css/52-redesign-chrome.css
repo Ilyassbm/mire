@@ -47,6 +47,15 @@
   box-shadow: inset 0 0 0 1px var(--mg-hairline-strong) !important;
   color: var(--mg-text) !important;
 }
+/* Keep the close button clearly visible on active closeable tabs (e.g. file previews) */
+[data-zone-tabstrip] [data-tree-tab][data-active="true"] [data-slot="pane-tab-close"],
+[data-zone-tabstrip] [data-tree-tab][aria-selected="true"] [data-slot="pane-tab-close"] {
+  opacity: 0.72 !important;
+  pointer-events: auto !important;
+}
+[data-zone-tabstrip] [data-tree-tab] [data-slot="pane-tab-close"]:hover {
+  opacity: 1 !important;
+}
 [data-zone-tabstrip] [data-tree-tab] .pane-tab-content {
   gap: 6px !important;
   align-items: center !important;
