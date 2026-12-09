@@ -512,15 +512,22 @@ function syncInlineModelMenu() {
   }
 }
 
+const CHROME_REDESIGN_MATCH_SEL = '[data-tree-tab], [data-zone-tabstrip], [data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="command-item"], [data-slot="tool-approval-card"]'
+const CHROME_REDESIGN_DEEP_SEL = '[data-tree-tab], [data-slot="model-menu-row-icon"], [data-slot="command-item"], [data-slot="tool-approval-card"]'
+
 function chromeRedesignRelevant(records) {
   for (const record of records) {
-    if (record.type === 'attributes') {
-      const target = record.target
+    const target = record.target
 
-      if (target instanceof Element && target.matches('[data-tree-tab], [data-slot="tool-approval-card"]')) {
+    if (record.type === 'attributes') {
+      if (target instanceof Element && (target.hasAttribute('data-tree-tab') || target.getAttribute('data-slot') === 'tool-approval-card')) {
         return true
       }
 
+      continue
+    }
+
+    if (target instanceof Element && (target.id === 'mf-live' || target.tagName === 'svg' || target.tagName === 'SVG')) {
       continue
     }
 
@@ -529,10 +536,11 @@ function chromeRedesignRelevant(records) {
         continue
       }
 
-      if (
-        node.matches?.('[data-tree-tab], [data-zone-tabstrip], [data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="command-item"], [data-slot="tool-approval-card"]') ||
-        node.querySelector?.('[data-tree-tab], [data-slot="model-menu-row-icon"], [data-slot="command-item"], [data-slot="tool-approval-card"]')
-      ) {
+      if (node.matches?.(CHROME_REDESIGN_MATCH_SEL)) {
+        return true
+      }
+
+      if (node.childElementCount > 0 && node.querySelector?.(CHROME_REDESIGN_DEEP_SEL)) {
         return true
       }
     }

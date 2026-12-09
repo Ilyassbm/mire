@@ -215,7 +215,15 @@ function uxMutationTouchesChrome(records) {
     }
 
     for (const node of record.addedNodes) {
-      if (node.nodeType === 1 && (node.getAttribute?.('data-slot')?.startsWith('tool-approval') || node.querySelector?.('[data-slot="tool-approval"], [data-slot="tool-approval-card"]'))) {
+      if (node.nodeType !== 1) {
+        continue
+      }
+
+      if (node.getAttribute?.('data-slot')?.startsWith('tool-approval')) {
+        return true
+      }
+
+      if (node.childElementCount > 0 && node.querySelector?.('[data-slot="tool-approval"], [data-slot="tool-approval-card"]')) {
         return true
       }
     }
@@ -555,7 +563,7 @@ MODULES.push({
       if (!document.hidden) {
         updateGlobalStatus()
       }
-    }, 5000)
+    }, 15_000)
 
     updateGlobalStatus()
 
@@ -572,6 +580,7 @@ MODULES.push({
     window.addEventListener('resize', scheduleJump, { passive: true })
     const unsubSession = sdk.host?.state?.focusedStoredSessionId?.listen?.(scheduleJump)
     const unsubBusy = sdk.host?.state?.busy?.listen?.(scheduleStatus)
+    const unsubBusyMap = sdk.host?.state?.busyBySession?.listen?.(scheduleStatus)
     scheduleJump()
 
     undo.push(() => {
@@ -582,6 +591,7 @@ MODULES.push({
       currentViewport?.removeEventListener('scroll', onViewportScroll)
       unsubSession?.()
       unsubBusy?.()
+      unsubBusyMap?.()
 
       if (raf) {
         window.cancelAnimationFrame(raf)

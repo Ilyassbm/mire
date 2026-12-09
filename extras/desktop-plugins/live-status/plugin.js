@@ -50,17 +50,28 @@ function renderLive() {
   } else if (!n || n.previousElementSibling !== loading) { n?.remove(); n = liveNode(); loading.after(n) }
   const t = n.querySelector('.mf-live-text')
   const text = liveText || 'Working'
-  if (t.textContent !== text) { t.textContent = text; t.classList.remove('mf-in'); void t.offsetWidth; t.classList.add('mf-in') }
+  if (t.textContent !== text) {
+    t.textContent = text
+    t.classList.remove('mf-in')
+    requestAnimationFrame(() => { if (t.isConnected) t.classList.add('mf-in') })
+  }
   n.dataset.kind = liveKind
 }
 
 // Re-opening a running session can render the in-flight user message twice
 // (optimistic copy + hydrated copy). Hide a user turn that repeats the one
-// right before it with no assistant turn in between.
+// right before it with no assistant turn in between. Only inspect the tail
+// of the thread (duplicates only occur on the latest in-flight user turn).
 function dedupeUsers() {
+  const all = document.querySelectorAll('[data-role="user"], [data-role="assistant"]')
+  const start = Math.max(0, all.length - 10)
   let prev = null
-  for (const m of document.querySelectorAll('[data-role="user"], [data-role="assistant"]')) {
-    if (m.dataset.role === 'assistant') { if ((m.textContent || '').trim()) prev = null; continue }
+  for (let i = start; i < all.length; i++) {
+    const m = all[i]
+    if (m.dataset.role === 'assistant') {
+      if (prev !== null && (m.childElementCount > 0 || (m.textContent || '').trim())) prev = null
+      continue
+    }
     const txt = (m.textContent || '').trim()
     const dup = prev !== null && txt && txt === prev
     if (dup) { if (m.dataset.mfDup !== '1') m.dataset.mfDup = '1' }
@@ -87,19 +98,75 @@ export default {
   name: 'Live Status',
   register(ctx) {
     ctxRef = ctx
-    let watching = false, q = false
-    const mo = new MutationObserver(() => { if (!q) { q = true; setTimeout(() => { q = false; dedupeUsers(); renderLive() }, 250) } })
-    const iv = setInterval(() => {
-      dedupeUsers()
-      const streaming = !document.hidden && isBusy()
-      if (streaming) {
-        if (!watching) { watching = true; mo.observe(document.body, { childList: true, subtree: true }) }
-        pollLive()
-      } else {
-        if (watching) { watching = false; mo.disconnect() }
-        liveText = ''; document.getElementById('mf-live')?.remove()
+    let watching = false, q = false, pollIv = 0, qTimer = 0
+    const mo = new MutationObserver(recs => {
+      if (q) return
+      let relevant = false
+      for (const r of recs) {
+        const t = r.target
+        if (t instanceof Element && (t.id === 'mf-live' || t.closest?.('#mf-live, svg[data-bloub]'))) continue
+        for (const n of r.addedNodes) {
+          if (n.nodeType === 1) { relevant = true; break }
+        }
+        if (relevant) break
       }
-    }, 1500)
-    ctx.onDispose(() => { clearInterval(iv); mo.disconnect(); document.getElementById('mf-live')?.remove(); document.querySelectorAll('[data-mf-dup]').forEach(e => delete e.dataset.mfDup) })
+      if (!relevant) return
+      q = true
+      qTimer = setTimeout(() => { q = false; dedupeUsers(); renderLive() }, 250)
+    })
+
+    const stopStreaming = () => {
+      if (watching) { watching = false; mo.disconnect() }
+      if (pollIv) { clearInterval(pollIv); pollIv = 0 }
+      liveText = ''
+      document.getElementById('mf-live')?.remove()
+    }
+
+    const syncBusyState = () => {
+      if (document.hidden) {
+        if (pollIv) { clearInterval(pollIv); pollIv = 0 }
+        return
+      }
+      const busyAtom = Boolean(host.state?.busy?.get?.())
+      const streaming = busyAtom || isBusy()
+      if (streaming) {
+        dedupeUsers()
+        if (!watching) { watching = true; mo.observe(document.body, { childList: true, subtree: true }) }
+        void pollLive()
+        if (!pollIv) {
+          pollIv = setInterval(() => {
+            if (document.hidden) return
+            if (!isBusy() && !host.state?.busy?.get?.()) {
+              stopStreaming()
+              return
+            }
+            void pollLive()
+          }, 1800)
+        }
+      } else {
+        stopStreaming()
+      }
+    }
+
+    const onVis = () => syncBusyState()
+    document.addEventListener('visibilitychange', onVis)
+    const unsubs = [
+      host.state?.busy?.listen?.(syncBusyState),
+      host.state?.busyBySession?.listen?.(syncBusyState),
+      host.state?.focusedStoredSessionId?.listen?.(() => { dedupeUsers(); setTimeout(syncBusyState, 80) })
+    ].filter(Boolean)
+
+    // Safety-net check only when atoms aren't exposed by older hosts
+    const fallbackIv = unsubs.length ? 0 : setInterval(() => { if (!document.hidden) syncBusyState() }, 4000)
+    syncBusyState()
+
+    ctx.onDispose(() => {
+      stopStreaming()
+      clearTimeout(qTimer)
+      if (fallbackIv) clearInterval(fallbackIv)
+      document.removeEventListener('visibilitychange', onVis)
+      unsubs.forEach(u => { try { u() } catch {} })
+      document.querySelectorAll('[data-mf-dup]').forEach(e => delete e.dataset.mfDup)
+    })
   }
 }

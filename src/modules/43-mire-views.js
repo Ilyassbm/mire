@@ -1022,14 +1022,74 @@ function MireNotificationsWorkspace() {
   })
 }
 
-// ── Workspace openers ───────────────────────────────────────────────────────
+const MV_ICON_BACK =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>'
+
+const MV_ROUTE_LABELS = {
+  '/artifacts': 'Library',
+  '/cron': 'Routines',
+  '/inbox': 'Notifications',
+  '/settings': 'Settings',
+  '/capabilities': 'Capabilities',
+  '/messaging': 'Messaging',
+  '/connections': 'Connections',
+  '/webhooks': 'Webhooks',
+  '/profiles': 'Profiles'
+}
+
+function mvCurrentRoute() {
+  const hash = String(window.location?.hash || '')
+  const raw = hash.startsWith('#/') ? hash.slice(1) : String(window.location?.pathname || '/')
+  const clean = raw.split('?')[0].replace(/\/+$/, '') || '/'
+  return clean
+}
+
+function mvRoutePageLabel(route = mvCurrentRoute()) {
+  for (const [prefix, label] of Object.entries(MV_ROUTE_LABELS)) {
+    if (route === prefix || route.startsWith(`${prefix}/`)) return label
+  }
+  return ''
+}
+
+function mvReturnToChats() {
+  if (typeof sdk.host?.navigate === 'function') {
+    sdk.host.navigate('/')
+  } else {
+    window.location.hash = '#/'
+  }
+  window.setTimeout(() => syncOptionBChrome(), 40)
+}
+
+function mvFocusNonMireTab() {
+  const tabs = document.querySelectorAll('[data-zone-tabstrip] [data-tree-tab]')
+  for (const tab of tabs) {
+    const tid = tab.getAttribute('data-tree-tab') || ''
+    if (!tid.includes(`:${ID}:`) && !tid.includes(':routines') && !tid.includes(':notifications')) {
+      tab.click()
+      return true
+    }
+  }
+  return false
+}
+
+// ── Workspace & route openers ───────────────────────────────────────────────
 function mvOpenWorkspace(id, title, renderFn, fallbackRoute) {
+  if (mvActiveViewId() === id && !mvRoutePageLabel()) {
+    if (mvFocusNonMireTab()) {
+      window.setTimeout(() => syncOptionBChrome(), 50)
+      return
+    }
+  }
+  if (mvRoutePageLabel()) {
+    sdk.host?.navigate?.('/')
+  }
   if (typeof sdk.host?.openWorkspace === 'function') {
     try {
       sdk.host.openWorkspace(`${ID}:${id}`, {
         title,
         render: renderFn
       })
+      window.setTimeout(() => syncOptionBChrome(), 50)
       return
     } catch {
       // fallback to route
@@ -1037,50 +1097,65 @@ function mvOpenWorkspace(id, title, renderFn, fallbackRoute) {
   }
   if (fallbackRoute) {
     sdk.host?.navigate?.(fallbackRoute)
+    window.setTimeout(() => syncOptionBChrome(), 40)
   }
 }
 
-const mvOpenLibrary = () => mvOpenWorkspace('library', 'Library', () => jsx(MireLibraryWorkspace, {}), '/artifacts')
+// Library opens Hermes' full indexed /artifacts gallery directly (toggle back to Chats on repeat click)
+const mvOpenLibrary = () => {
+  if (mvCurrentRoute().startsWith('/artifacts')) {
+    mvReturnToChats()
+    return
+  }
+  sdk.host?.navigate?.('/artifacts')
+  window.setTimeout(() => syncOptionBChrome(), 40)
+}
+
 const mvOpenRoutines = () => mvOpenWorkspace('routines', 'Routines', () => jsx(MireRoutinesWorkspace, {}), '/cron')
 const mvOpenNotifications = () => mvOpenWorkspace('notifications', 'Notifications', () => jsx(MireNotificationsWorkspace, {}), '/inbox')
+
 const mvOpenSettings = () => {
+  if (mvCurrentRoute().startsWith('/settings')) {
+    mvReturnToChats()
+    return
+  }
   if (typeof sdk.host?.navigate === 'function') {
     sdk.host.navigate('/settings')
   } else {
     sdk.host?.runAction?.('view.openSettings')
   }
+  window.setTimeout(() => syncOptionBChrome(), 40)
 }
 
-// ── Option 2: Mini-Icon Bar at Top of Classic Grok-like Sidebar ─────────────
-function mvFindSidebarAnchor() {
-  // Primary: Bots roster search+filter toolbar row
-  const roster = document.querySelector('[data-slot="bots-roster"]')
-  if (roster) {
-    const filterBtn = roster.querySelector('.codicon-list-filter')?.closest('button')
-    if (filterBtn?.parentElement) {
-      return { host: filterBtn.parentElement, mode: 'inline' }
-    }
-    const searchInput = roster.querySelector('input')
-    const searchRow = searchInput?.closest('div.flex') || searchInput?.parentElement?.parentElement
-    if (searchRow) {
-      return { host: searchRow, mode: 'inline' }
-    }
-    return { host: roster, mode: 'prepend' }
-  }
-
-  // Fallback: Classic Sessions sidebar
-  const sidebar = document.querySelector('[data-slot="sidebar-content"]') || document.querySelector('[data-slot="sidebar"]')
-  if (sidebar) {
-    return { host: sidebar, mode: 'prepend' }
-  }
-  return null
+// ── Option B: Mini-Icon Bar in the 34px Sidebar Titlebar + ← Chats Page Back Bar ──
+function mvFindTitlebarHost() {
+  return (
+    document.querySelector('[data-bb-left-zone]') ||
+    document.querySelector('[data-zone-pane="sessions"]') ||
+    document.querySelector('[data-slot="sidebar"]')
+  )
 }
 
-function mvMakeMiniBtn(id, label, iconSvg, onClick, badgeCount = 0, hasDot = false) {
+function mvActiveViewId() {
+  const route = mvCurrentRoute()
+  if (route.startsWith('/artifacts')) return 'library'
+  if (route.startsWith('/settings')) return 'settings'
+  if (route.startsWith('/cron')) return 'routines'
+  if (route.startsWith('/inbox')) return 'notifications'
+  const activeTab = document.querySelector('[data-zone-tabstrip] [data-tree-tab][data-active="true"], [data-zone-tabstrip] [data-tree-tab][aria-selected="true"]')
+  const tid = activeTab?.getAttribute('data-tree-tab') || ''
+  if (tid.includes(':routines')) return 'routines'
+  if (tid.includes(':notifications')) return 'notifications'
+  if (tid.includes(':library')) return 'library'
+  return ''
+}
+
+function mvMakeMiniBtn(id, label, iconSvg, onClick, isActive, badgeCount = 0, hasDot = false) {
   const btn = document.createElement('button')
   btn.type = 'button'
   btn.className = 'mg-sbar-btn'
   btn.dataset.mgViewBtn = id
+  btn.dataset.mgOn = isActive ? '1' : '0'
   btn.title = label
   btn.setAttribute('aria-label', label)
   btn.innerHTML = iconSvg
@@ -1104,37 +1179,87 @@ function mvMakeMiniBtn(id, label, iconSvg, onClick, badgeCount = 0, hasDot = fal
   return btn
 }
 
-function syncOption2SidebarBar() {
-  const anchor = mvFindSidebarAnchor()
-  if (!anchor) return
+function syncPageBackBar() {
+  const label = mvRoutePageLabel()
+  let back = document.getElementById('mg-page-back')
 
-  let bar = document.getElementById('mg-views-bar')
-  const sig = `${mvBadgeState.unread}:${mvBadgeState.routineAlert ? 1 : 0}:${anchor.mode}`
-
-  if (!bar || bar.parentElement !== anchor.host) {
-    bar?.remove()
-    bar = document.createElement('div')
-    bar.id = 'mg-views-bar'
-    bar.setAttribute('role', 'toolbar')
-    bar.setAttribute('aria-label', 'Mire views')
-    if (anchor.mode === 'inline') {
-      anchor.host.appendChild(bar)
-    } else {
-      anchor.host.prepend(bar)
-    }
-    bar.dataset.mgSig = ''
+  if (!label) {
+    back?.remove()
+    return
   }
 
-  bar.dataset.mgBarMode = anchor.mode
-  if (bar.dataset.mgSig === sig) return
-  bar.dataset.mgSig = sig
+  const hostEl =
+    document.querySelector('[data-zone-pane="workspace"]') ||
+    document.querySelector('[data-slot="page-search-shell"]')?.parentElement ||
+    document.body
 
-  bar.replaceChildren(
-    mvMakeMiniBtn('library', 'Library (⌥⇧L)', MV_ICON_LIBRARY, mvOpenLibrary, 0, false),
-    mvMakeMiniBtn('routines', 'Routines (⌥⇧R)', MV_ICON_ROUTINES, mvOpenRoutines, 0, mvBadgeState.routineAlert),
-    mvMakeMiniBtn('notifications', 'Notifications (⌥⇧N)', MV_ICON_BELL, mvOpenNotifications, mvBadgeState.unread, false),
-    mvMakeMiniBtn('settings', 'Settings (⌘,)', MV_ICON_GEAR, mvOpenSettings, 0, false)
-  )
+  if (!back || back.parentElement !== hostEl) {
+    back?.remove()
+    back = document.createElement('div')
+    back.id = 'mg-page-back'
+    back.setAttribute('role', 'navigation')
+    back.setAttribute('aria-label', 'Return to chats')
+
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'mg-back-btn'
+    btn.title = 'Back to chats (Esc)'
+    btn.innerHTML = `${MV_ICON_BACK}<span>Chats</span><kbd class="mg-back-kbd">Esc</kbd>`
+    btn.onclick = event => {
+      event.preventDefault()
+      event.stopPropagation()
+      mvReturnToChats()
+    }
+
+    const title = document.createElement('span')
+    title.className = 'mg-back-title'
+    back.append(btn, title)
+    hostEl.appendChild(back)
+  }
+
+  const titleEl = back.querySelector('.mg-back-title')
+  if (titleEl && titleEl.textContent !== label) {
+    titleEl.textContent = label
+  }
+  const rect = hostEl === document.body ? null : hostEl.getBoundingClientRect()
+  const needsInset = hostEl === document.body || (rect ? rect.left < 96 : false)
+  back.dataset.mgFixed = hostEl === document.body ? '1' : '0'
+  back.dataset.mgInset = needsInset ? '1' : '0'
+}
+
+function syncOptionBChrome() {
+  const hostEl = mvFindTitlebarHost()
+  if (hostEl) {
+    let bar = document.getElementById('mg-views-bar')
+    const active = mvActiveViewId()
+    const sig = `${active}:${mvBadgeState.unread}:${mvBadgeState.routineAlert ? 1 : 0}`
+
+    if (!bar || bar.parentElement !== hostEl) {
+      bar?.remove()
+      bar = document.createElement('div')
+      bar.id = 'mg-views-bar'
+      bar.setAttribute('role', 'toolbar')
+      bar.setAttribute('aria-label', 'Mire views')
+      hostEl.appendChild(bar)
+      bar.dataset.mgSig = ''
+    }
+
+    const hostW = hostEl.clientWidth
+    const compact = hostW > 0 && hostW < 224 ? '1' : '0'
+    if (bar.dataset.mgCompact !== compact) bar.dataset.mgCompact = compact
+
+    if (bar.dataset.mgSig !== sig) {
+      bar.dataset.mgSig = sig
+      bar.replaceChildren(
+        mvMakeMiniBtn('library', 'Library (⌥⇧L)', MV_ICON_LIBRARY, mvOpenLibrary, active === 'library', 0, false),
+        mvMakeMiniBtn('routines', 'Routines (⌥⇧R)', MV_ICON_ROUTINES, mvOpenRoutines, active === 'routines', 0, mvBadgeState.routineAlert),
+        mvMakeMiniBtn('notifications', 'Notifications (⌥⇧N)', MV_ICON_BELL, mvOpenNotifications, active === 'notifications', mvBadgeState.unread, false),
+        mvMakeMiniBtn('settings', 'Settings (⌘,)', MV_ICON_GEAR, mvOpenSettings, active === 'settings', 0, false)
+      )
+    }
+  }
+
+  syncPageBackBar()
 }
 
 MODULES.push({
@@ -1146,31 +1271,78 @@ MODULES.push({
       if (timer) return
       timer = window.setTimeout(() => {
         timer = 0
-        syncOption2SidebarBar()
-      }, 90)
+        syncOptionBChrome()
+      }, 60)
     }
 
+    // Lightweight targeted observer: ignores streaming prose & SVG redraws; only reacts to pane mounts or tab swaps
     const mo = new MutationObserver(recs => {
       for (const r of recs) {
+        const t = r.target
+        if (r.type === 'attributes') {
+          if (t instanceof Element && (t.hasAttribute('data-tree-tab') || t.hasAttribute('data-bb-left-zone'))) {
+            schedule()
+            return
+          }
+          continue
+        }
+        if (t instanceof Element && (t.id === 'mf-live' || t.tagName === 'svg' || t.tagName === 'SVG' || t.closest?.('[data-slot="thread"]'))) {
+          continue
+        }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-views-bar') continue
-          if (n.matches?.('[data-slot="bots-roster"], [data-slot="sidebar"]') || n.querySelector?.('[data-slot="bots-roster"], .codicon-list-filter')) {
+          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-page-back') continue
+          if (n.matches?.('[data-bb-left-zone], [data-zone-pane="sessions"], [data-zone-pane="workspace"], [data-slot="sidebar"]')) {
+            schedule()
+            return
+          }
+          if (n.childElementCount > 0 && n.querySelector?.('[data-bb-left-zone], [data-zone-pane="workspace"]')) {
             schedule()
             return
           }
         }
       }
     })
-    mo.observe(document.body, { childList: true, subtree: true })
+    mo.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-active', 'aria-selected', 'data-bb-left-zone']
+    })
     cleanups.push(() => mo.disconnect())
 
-    const onBadge = () => syncOption2SidebarBar()
+    const onRoute = () => schedule()
+    window.addEventListener('hashchange', onRoute)
+    window.addEventListener('popstate', onRoute)
+    cleanups.push(() => {
+      window.removeEventListener('hashchange', onRoute)
+      window.removeEventListener('popstate', onRoute)
+    })
+
+    const onBadge = () => syncOptionBChrome()
     mvBadgeListeners.add(onBadge)
     cleanups.push(() => mvBadgeListeners.delete(onBadge))
 
     const onKey = event => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return
-      if (!event.altKey || !event.shiftKey) return
+      if (event.defaultPrevented) return
+      const el = document.activeElement
+      const inField = Boolean(el && el.matches('input, textarea, select, [contenteditable="true"]'))
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !inField) {
+        const search = document.querySelector('.mg-view-page .mg-vsearch')
+        if (search instanceof HTMLInputElement && search.offsetParent !== null) {
+          event.preventDefault()
+          search.focus()
+          search.select()
+          return
+        }
+      }
+      if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey && mvRoutePageLabel()) {
+        if (!inField && (!el || !el.closest('[role="dialog"], [role="menu"], [data-slot="popover-content"]'))) {
+          event.preventDefault()
+          mvReturnToChats()
+          return
+        }
+      }
+      if (event.metaKey || event.ctrlKey || !event.altKey || !event.shiftKey) return
       const key = String(event.key || '').toLowerCase()
       if (key === 'l') { event.preventDefault(); mvOpenLibrary() }
       else if (key === 'r') { event.preventDefault(); mvOpenRoutines() }
@@ -1178,6 +1350,24 @@ MODULES.push({
     }
     window.addEventListener('keydown', onKey, true)
     cleanups.push(() => window.removeEventListener('keydown', onKey, true))
+
+    // Clicking a bot, group chat, or session in the sidebar while on /artifacts or /settings returns to Chats
+    const onSidebarSelect = event => {
+      if (!mvRoutePageLabel()) return
+      const target = event.target instanceof Element ? event.target : null
+      if (!target) return
+      if (target.closest('#bb-hero, [data-roster-key], [data-bb-group-row], .bb-pinned-group, [data-session-id]')) {
+        window.setTimeout(() => {
+          if (mvRoutePageLabel()) mvReturnToChats()
+        }, 0)
+      }
+    }
+    document.addEventListener('click', onSidebarSelect, true)
+    cleanups.push(() => document.removeEventListener('click', onSidebarSelect, true))
+
+    const onResize = () => schedule()
+    window.addEventListener('resize', onResize, { passive: true })
+    cleanups.push(() => window.removeEventListener('resize', onResize))
 
     const onEvLib = () => mvOpenLibrary()
     const onEvRout = () => mvOpenRoutines()
@@ -1196,7 +1386,8 @@ MODULES.push({
       const cmds = [
         { id: 'mire-open-library', label: 'Mire: Open Library', keywords: ['library', 'artifacts', 'files'], run: mvOpenLibrary },
         { id: 'mire-open-routines', label: 'Mire: Open Routines', keywords: ['routines', 'cron', 'scheduled'], run: mvOpenRoutines },
-        { id: 'mire-open-notifications', label: 'Mire: Open Notifications', keywords: ['notifications', 'inbox', 'alerts'], run: mvOpenNotifications }
+        { id: 'mire-open-notifications', label: 'Mire: Open Notifications', keywords: ['notifications', 'inbox', 'alerts'], run: mvOpenNotifications },
+        { id: 'mire-return-chats', label: 'Mire: Back to Chats', keywords: ['chats', 'back', 'home'], run: mvReturnToChats }
       ]
       for (const cmd of cmds) {
         try {
@@ -1210,16 +1401,19 @@ MODULES.push({
 
     const poll = window.setInterval(() => {
       if (!document.hidden) void mvRefreshBadges()
-    }, 45_000)
+    }, 60_000)
     cleanups.push(() => window.clearInterval(poll))
 
     const onFocus = () => {
-      if (document.visibilityState === 'visible') void mvRefreshBadges()
+      if (document.visibilityState === 'visible') {
+        schedule()
+        void mvRefreshBadges()
+      }
     }
     window.addEventListener('focus', onFocus)
     cleanups.push(() => window.removeEventListener('focus', onFocus))
 
-    syncOption2SidebarBar()
+    syncOptionBChrome()
     void mvRefreshBadges()
 
     return () => {
@@ -1228,6 +1422,7 @@ MODULES.push({
         try { fn() } catch {}
       }
       document.getElementById('mg-views-bar')?.remove()
+      document.getElementById('mg-page-back')?.remove()
     }
   }
 })

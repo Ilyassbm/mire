@@ -96,7 +96,7 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
 [data-bb-left-zone] { position: relative !important; }
 [data-bb-left-zone] > #mf-footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--mg-surface); }
 [data-bb-left-zone] > #mg-usage-limits { position: absolute; left: 0; right: 0; bottom: var(--mg-footer-h, 52px); z-index: 20; background: var(--mg-surface); }
-[data-bb-left-zone] > :not([data-panel-header]):not(#mf-footer):not(#mg-usage-limits):not(#bb-collapse) { padding-bottom: calc(58px + var(--mg-usage-h, 0px)); }
+[data-bb-left-zone] > :not([data-panel-header]):not(#mf-footer):not(#mg-usage-limits):not(#bb-collapse):not(#mg-views-bar) { padding-bottom: calc(58px + var(--mg-usage-h, 0px)); }
 [data-bb-left-zone] .uppercase { text-transform: none !important; letter-spacing: 0 !important; font-size: var(--mg-fs-meta) !important; font-weight: 500 !important; color: var(--mg-text-3) !important; }
 [data-bb-sidebar-tabs] { display: none !important; }
 [data-bb-left-zone] { padding-top: var(--mg-header-h) !important; }
@@ -110,7 +110,7 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
   pointer-events: none; -webkit-app-region: drag;
 }
 [data-bb-left-zone]::before { left: 0; width: calc(var(--mg-lights-x, 82px) - 4px); }
-[data-bb-left-zone]::after { left: calc(var(--mg-lights-x, 82px) + 30px); right: 0; }
+[data-bb-left-zone]::after { left: calc(var(--mg-lights-x, 82px) + 30px); right: 112px; }
 /* The hairline under the top band carries on across the sidebar side */
 [data-bb-left-zone] {
   background-image: linear-gradient(var(--mg-hairline), var(--mg-hairline)) !important;
@@ -184,8 +184,8 @@ button[data-bb-anchor] { position: fixed !important; width: 180px !important; he
 #bb-mascot .bb-code { opacity: 0; transform: scale(.6); }
 #bb-mascot[data-mode="bots"] .bb-face { opacity: 0; transform: scale(.6); }
 #bb-mascot[data-mode="bots"] .bb-code { opacity: 1; transform: none; }
-/* Bots: drop core "Scheduled jobs" rail (bot-panel has cron jobs) + its sash */
-[data-tree-split] > div:has(> [data-tree-group] [data-pane-tab-id="hermes-bots:routines"]) { display: none !important; }
+/* Bots: drop core "Scheduled jobs" rail (bot-panel has cron jobs) + its sash; scoped to header so streaming prose never invalidates */
+[data-tree-split] > div:has(> [data-tree-group] > [data-panel-header] [data-pane-tab-id="hermes-bots:routines"]) { display: none !important; }
 
 /* ── Pinned top strip (#bb-pinned-bar): lead bot + pinned group tiles (mockup .pinned) ── */
 #bb-pinned-bar {

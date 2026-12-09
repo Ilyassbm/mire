@@ -22,14 +22,6 @@
 /* Hermes counts unread sessions on the sidebar toggle with a small badge in
    its accent blue. Chrome is grayscale: the count is white on the field. */
 [data-titlebar-cluster] [data-slot="badge"] { background-color: var(--mg-primary) !important; color: var(--mg-on-primary) !important; }
-[data-titlebar-cluster="left"]::before {
-  content: ""; order: 1; flex: none; width: 15px; height: 15px; margin-left: 10px;
-  background: var(--mg-logo-hermes) center / contain no-repeat;
-}
-[data-titlebar-cluster="left"]::after {
-  content: "Hermes"; order: 2; flex: none; margin-left: 7px; padding-right: 14px;
-  font-size: 13px; font-weight: 600; letter-spacing: -0.005em; line-height: 24px; color: var(--mg-text);
-}
 
 /* One line across the top. The window buttons cannot be moved from here, so
    the band is built around them: its height is twice the distance to their

@@ -78,6 +78,14 @@ MODULES.push({
       frame ||= window.requestAnimationFrame(all)
     }
 
+    let menuFrame = 0
+    const soonMenu = () => {
+      menuFrame ||= window.requestAnimationFrame(() => {
+        menuFrame = 0
+        menu()
+      })
+    }
+
     // ── Titlebar ──
     // TitlebarControls renders its clusters as siblings: the left one (always
     // there unless an overlay owns the window), the pane tools one that holds
@@ -185,18 +193,36 @@ MODULES.push({
     }
 
     // ── Menus ──
-    // Radix opens and closes a menu on a pointer press, a key, or a pick;
-    // focus moves into the menu and back to its trigger on both. The body's
-    // direct children change when a menu's portal mounts or leaves.
-    const events = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'focusin', 'focusout']
+    // Radix mounts/unmounts dropdown portals directly under document.body;
+    // pointerdown, click, focusin, and Escape/Enter keydown catch state flips
+    // without running per-keystroke rAF work while typing in the composer.
+    const onMenuKey = event => {
+      if (event.key !== 'Escape' && event.key !== 'Enter' && event.key !== ' ') {
+        return
+      }
 
-    for (const type of events) {
-      document.addEventListener(type, soon, { capture: true, passive: true })
+      const target = event.target
+
+      if (target instanceof Element && target.matches('textarea, input, [contenteditable="true"]') && event.key !== 'Escape') {
+        return
+      }
+
+      soonMenu()
     }
 
-    off.push(() => events.forEach(type => document.removeEventListener(type, soon, { capture: true })))
+    const menuEvents = ['pointerdown', 'click', 'focusin']
 
-    const portals = new MutationObserver(soon)
+    for (const type of menuEvents) {
+      document.addEventListener(type, soonMenu, { capture: true, passive: true })
+    }
+
+    document.addEventListener('keydown', onMenuKey, { capture: true, passive: true })
+    off.push(() => {
+      menuEvents.forEach(type => document.removeEventListener(type, soonMenu, { capture: true }))
+      document.removeEventListener('keydown', onMenuKey, { capture: true })
+    })
+
+    const portals = new MutationObserver(soonMenu)
 
     portals.observe(document.body, { childList: true })
     off.push(() => portals.disconnect())
@@ -208,7 +234,9 @@ MODULES.push({
     return () => {
       off.forEach(undo => undo())
       window.cancelAnimationFrame(frame)
+      window.cancelAnimationFrame(menuFrame)
       frame = 0
+      menuFrame = 0
 
       if (window[OWNER] !== owner) {
         return

@@ -5,30 +5,27 @@
      - Classic Settings Monochrome Polish
    ───────────────────────────────────────────────────────────── */
 
-/* ── Option 2: Mini-Icon Bar beside Search + Filter at top of sidebar ── */
+/* ── Option B: Mini-Icon Bar in the 34px Sidebar Titlebar (replaces Hermes wordmark) ── */
 #mg-views-bar {
+  position: absolute;
+  top: calc(var(--mg-lights-y, 17px) - 12px);
+  right: 8px;
+  height: 24px;
+  z-index: 25;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  flex: none;
-  margin-left: 2px;
-  padding-left: 4px;
-  border-left: 1px solid var(--mg-hairline);
+  -webkit-app-region: no-drag;
 }
-#mg-views-bar[data-mg-bar-mode="prepend"] {
-  display: flex;
-  justify-content: flex-end;
-  margin: 4px 10px 2px;
-  padding: 0 0 6px;
-  border-left: 0;
-  border-bottom: 1px solid var(--mg-hairline);
+[data-bb-collapsed] > #mg-views-bar {
+  display: none !important;
 }
 .mg-sbar-btn {
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -39,8 +36,8 @@
   transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
 }
 .mg-sbar-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 13.5px;
+  height: 13.5px;
   pointer-events: none;
 }
 .mg-sbar-btn:active {
@@ -48,9 +45,98 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .mg-sbar-btn:hover {
-    background: var(--mg-hover);
+    background: var(--mg-active);
     color: var(--mg-text);
   }
+}
+#mg-views-bar[data-mg-compact="1"] {
+  gap: 1px;
+  right: 5px;
+}
+#mg-views-bar[data-mg-compact="1"] .mg-sbar-btn {
+  width: 21px;
+  height: 21px;
+}
+#mg-views-bar[data-mg-compact="1"] .mg-sbar-btn svg {
+  width: 12.5px;
+  height: 12.5px;
+}
+.mg-sbar-btn:focus-visible,
+.mg-back-btn:focus-visible {
+  outline: 2px solid var(--mg-hairline-bold);
+  outline-offset: 1px;
+}
+.mg-sbar-btn[data-mg-on="1"] {
+  background: var(--mg-raised-2);
+  color: var(--mg-text);
+  box-shadow: inset 0 0 0 1px var(--mg-hairline-strong);
+}
+
+/* ── ← Chats Back Bar on Full-Page Routes (/artifacts, /cron, /inbox, /settings…) ── */
+#mg-page-back {
+  position: absolute;
+  top: calc(var(--mg-lights-y, 17px) - 12px);
+  left: 12px;
+  height: 24px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+#mg-page-back[data-mg-inset="1"] {
+  left: calc(var(--mg-lights-x, 82px) + 34px);
+}
+#mg-page-back[data-mg-fixed="1"] {
+  position: fixed;
+  left: calc(var(--mg-lights-x, 82px) + 34px);
+}
+.mg-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--mg-hairline-strong);
+  background: var(--mg-raised);
+  color: var(--mg-text);
+  font-family: var(--mg-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+.mg-back-kbd {
+  font-family: var(--mg-font);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--mg-well);
+  border: 1px solid var(--mg-hairline);
+  color: var(--mg-text-3);
+}
+.mg-back-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.mg-back-btn:active {
+  transform: scale(var(--mg-press-scale, 0.97));
+}
+@media (hover: hover) and (pointer: fine) {
+  .mg-back-btn:hover {
+    background: var(--mg-raised-2);
+    border-color: var(--mg-hairline-bold);
+  }
+}
+.mg-back-title {
+  font-family: var(--mg-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mg-text-3);
 }
 .mg-sbar-dot {
   position: absolute;
@@ -308,12 +394,16 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  contain: layout style;
 }
 .mg-vrow-card {
   border-radius: 11px;
   border: 1px solid var(--mg-hairline);
   background: var(--mg-raised);
   overflow: hidden;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
   transition: border-color var(--mg-dur-1) var(--mg-ease-out), background-color var(--mg-dur-1) var(--mg-ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -447,6 +537,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
   gap: 10px;
+  contain: layout style;
 }
 .mg-lib-card {
   display: flex;
@@ -456,6 +547,9 @@
   border-radius: 11px;
   border: 1px solid var(--mg-hairline);
   background: var(--mg-raised);
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 136px;
   transition: border-color var(--mg-dur-1) var(--mg-ease-out), background-color var(--mg-dur-1) var(--mg-ease-out);
 }
 @media (hover: hover) and (pointer: fine) {

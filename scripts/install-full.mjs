@@ -44,7 +44,9 @@ try {
     { name: 'mire', src: path.join(stage, 'dist', 'plugin.js') },
     { name: 'bloub-bots', src: path.join(root, 'extras', 'desktop-plugins', 'bloub-bots', 'plugin.js') },
     { name: 'bot-panel', src: path.join(root, 'extras', 'desktop-plugins', 'bot-panel', 'plugin.js') },
-    { name: 'session-model-icons', src: path.join(root, 'extras', 'desktop-plugins', 'session-model-icons', 'plugin.js') }
+    { name: 'session-model-icons', src: path.join(root, 'extras', 'desktop-plugins', 'session-model-icons', 'plugin.js') },
+    { name: 'live-status', src: path.join(root, 'extras', 'desktop-plugins', 'live-status', 'plugin.js') },
+    { name: 'image-cards', src: path.join(root, 'extras', 'desktop-plugins', 'image-cards', 'plugin.js') }
   ]
 
   for (const { name, src } of targets) {

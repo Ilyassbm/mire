@@ -408,6 +408,12 @@ function upgradeDraftBlocks() {
 
 function draftMutationRelevant(records) {
   for (const record of records) {
+    const t = record.target
+
+    if (t instanceof Element && (t.id === 'mf-live' || t.tagName === 'svg' || t.tagName === 'SVG')) {
+      continue
+    }
+
     for (const node of record.addedNodes) {
       if (node.nodeType !== 1) {
         continue
@@ -415,12 +421,11 @@ function draftMutationRelevant(records) {
 
       const tag = node.tagName
 
-      if (
-        tag === 'CODE' ||
-        tag === 'PRE' ||
-        node.classList?.contains('hb-blocks') ||
-        node.querySelector?.('code[class*="language-draft"], .hb-blocks')
-      ) {
+      if (tag === 'CODE' || tag === 'PRE' || node.classList?.contains('hb-blocks')) {
+        return true
+      }
+
+      if (node.childElementCount > 0 && node.querySelector?.('code[class*="language-draft"], .hb-blocks')) {
         return true
       }
     }

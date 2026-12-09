@@ -641,7 +641,19 @@ function FilesSection({ profile, fallbackSessionId }) {
     children: [
       jsx(GroupHead, {
         title: 'Files',
-        right: jsx('button', { type: 'button', className: 'bp-link', onClick: () => setHidden(h => !h), children: hidden ? 'Show' : 'Hide' })
+        right: jsxs('span', {
+          className: 'bp-head-actions',
+          children: [
+            jsx('button', {
+              type: 'button',
+              className: 'bp-link',
+              title: 'Open full Library (⌥⇧L)',
+              onClick: () => window.dispatchEvent(new CustomEvent('mire:open-library')),
+              children: 'Library →'
+            }),
+            jsx('button', { type: 'button', className: 'bp-link', onClick: () => setHidden(h => !h), children: hidden ? 'Show' : 'Hide' })
+          ]
+        })
       }),
       hidden ? null : jsx(CardList, {
         children: files.map(f => jsxs('button', {
@@ -694,7 +706,19 @@ function CronSection({ profile }) {
     children: [
       jsx(GroupHead, {
         title: 'Scheduled',
-        right: jsx('button', { type: 'button', className: 'bp-link', onClick: () => setAdding(a => !a), children: adding ? 'Cancel' : '+ New' })
+        right: jsxs('span', {
+          className: 'bp-head-actions',
+          children: [
+            jsx('button', {
+              type: 'button',
+              className: 'bp-link',
+              title: 'Open all Routines (⌥⇧R)',
+              onClick: () => window.dispatchEvent(new CustomEvent('mire:open-routines')),
+              children: 'All →'
+            }),
+            jsx('button', { type: 'button', className: 'bp-link', onClick: () => setAdding(a => !a), children: adding ? 'Cancel' : '+ New' })
+          ]
+        })
       }),
       adding ? jsx(CardList, {
         children: jsxs('div', {
@@ -751,7 +775,13 @@ function CronSection({ profile }) {
                         children: [
                           j.prompt_preview ? jsx('div', { className: 'bp-job-p', children: j.prompt_preview }) : null,
                           j.last_status ? jsx('div', { className: 'bp-t2', children: `Last: ${j.last_status}${j.last_run_at ? ' · ' + whenIso(j.last_run_at) : ''}` }) : null,
-                          jsx('div', { className: 'bp-actions', children: jsx('button', { type: 'button', className: 'bp-link bp-danger', onClick: () => act('remove', j.job_id, 'Job removed'), children: 'Remove' }) })
+                          jsxs('div', {
+                            className: 'bp-actions',
+                            children: [
+                              jsx('button', { type: 'button', className: 'bp-link', onClick: () => act('run', j.name || j.job_id, `Triggered "${j.name || 'job'}"`), children: 'Run now' }),
+                              jsx('button', { type: 'button', className: 'bp-link bp-danger', onClick: () => act('remove', j.job_id, 'Job removed'), children: 'Remove' })
+                            ]
+                          })
                         ]
                       }) : null
                     ]
@@ -1616,6 +1646,7 @@ const CSS = `
 .bp-seg button.on{background:var(--mg-raised-2,#262626);color:var(--mg-text,#f2f2f2)}
 .bp-body{display:flex;flex-direction:column}
 .bp-h3{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:500;color:var(--mg-text-3,#8e8e8e);padding:16px 2px 7px}
+.bp-head-actions{display:inline-flex;align-items:center;gap:8px}
 .bp-cardlist{background:var(--mg-raised,#1c1c1e);border:1px solid var(--mg-hairline,rgba(255,255,255,.07));border-radius:14px;padding:4px;display:flex;flex-direction:column;gap:1px}
 .bp-item{width:100%;display:flex;align-items:center;gap:10px;padding:8px 8px;border:0;border-radius:10px;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:background-color 140ms ease}
 .bp-item:hover{background:var(--mg-raised-2,#232325)}

@@ -41,15 +41,32 @@ export default {
   id: ID,
   name: 'Image Cards',
   register(ctx) {
-    let q = false
-    const run = () => { if (!q) { q = true; setTimeout(() => { q = false; try { sync() } catch {} }, 150) } }
+    let q = false, tid = 0
+    const run = () => { if (!q) { q = true; tid = setTimeout(() => { q = false; try { sync() } catch {} }, 150) } }
     const mo = new MutationObserver(muts => {
-      for (const m of muts) if (!(m.target.closest && m.target.closest('.mf-att-strip'))) { run(); return }
+      if (q) return
+      for (const m of muts) {
+        const t = m.target
+        if (m.type === 'attributes') {
+          if (m.attributeName === 'data-mf-dup') { run(); return }
+          if (m.attributeName === 'src' && t instanceof Element && t.closest?.('[data-slot="aui_directive-image"]')) { run(); return }
+          continue
+        }
+        if (t instanceof Element && t.closest?.('.mf-att-strip, svg[data-bloub], #mf-live, [data-role="assistant"]')) continue
+        for (const n of m.addedNodes) {
+          if (n.nodeType !== 1) continue
+          if (n.matches?.('[data-slot="aui_directive-image"], [data-role="user"][data-slot="aui_user-message-root"]') ||
+              (n.childElementCount > 0 && n.querySelector?.('[data-slot="aui_directive-image"]'))) {
+            run(); return
+          }
+        }
+      }
     })
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data-mf-dup'] })
     run()
     ctx.onDispose(() => {
       mo.disconnect()
+      clearTimeout(tid)
       document.querySelectorAll('.mf-att-strip').forEach(n => n.remove())
       document.querySelectorAll('[data-mf-moved],[data-mf-att]').forEach(n => { delete n.dataset.mfMoved; delete n.dataset.mfAtt })
     })

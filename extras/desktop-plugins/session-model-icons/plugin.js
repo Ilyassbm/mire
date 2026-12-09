@@ -720,10 +720,13 @@ export default {
     hydrate()
     const hv = setInterval(() => { if (!document.hidden) hydrate() }, 180000)
     ctx.onDispose(() => clearInterval(hv))
-    let q = false
     const tick = () => { renderFooter(); syncCapabilitiesBack(); renderGateway(); renderFolderBtn(); if (!document.getElementById('mf-folders') || document.getElementById('mf-folders').nextElementSibling !== document.querySelector('[data-slot="sidebar"] [data-session-unpin-drop]')) renderFolders(); renderProfileFilter() }
     const tickT = __throttle(tick, 150)
-    const mo = new MutationObserver(recs => { if (__relevant(recs)) tickT() })
+    const mo = new MutationObserver(recs => {
+      if (!__relevant(recs)) return
+      tickT()
+      if (ctxSid || ctxBlank) injectCoreMenu()
+    })
     mo.observe(document.body, { childList: true, subtree: true })
     tick()
     void refreshSessionProfiles(true)
@@ -772,8 +775,6 @@ export default {
     }
     document.addEventListener('click', onSidebarSessionClick, true)
     document.addEventListener('contextmenu', onCtx, true)
-    const mo2 = new MutationObserver(recs => { if ((ctxSid || ctxBlank) && __relevant(recs)) injectCoreMenu() })
-    mo2.observe(document.body, { childList: true, subtree: true })
     ctx.onDispose(() => {
       document.removeEventListener('click', onSidebarSessionClick, true)
       document.removeEventListener('contextmenu', onCtx, true)
@@ -785,7 +786,6 @@ export default {
       unsubProfile.forEach(u => { try { u() } catch {} })
       clearFolderAvs()
       clearFilterAvs()
-      mo2.disconnect()
       closeMenu()
       document.getElementById('mf-conn-back')?.remove()
       document.getElementById('mf-prof-filter')?.remove()

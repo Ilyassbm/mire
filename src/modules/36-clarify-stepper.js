@@ -320,7 +320,11 @@ function clarifyMutationRelevant(records) {
         continue
       }
 
-      if (node.matches?.('form[data-clarify-batch]') || node.querySelector?.('form[data-clarify-batch]')) {
+      if (node.tagName === 'FORM' && node.hasAttribute('data-clarify-batch')) {
+        return true
+      }
+
+      if (node.childElementCount > 0 && node.querySelector?.('form[data-clarify-batch]')) {
         return true
       }
     }

@@ -589,17 +589,26 @@ function scanThreadRedesigns() {
   }
 }
 
+const THREAD_REDESIGN_SEL = '[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"], iframe[srcdoc]'
+
 function threadRedesignRelevant(records) {
   for (const record of records) {
+    const t = record.target
+
+    if (t instanceof Element && (t.id === 'mf-live' || t.tagName === 'svg' || t.tagName === 'SVG')) {
+      continue
+    }
+
     for (const node of record.addedNodes) {
       if (node.nodeType !== 1) {
         continue
       }
 
-      if (
-        node.matches?.('[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"], iframe[srcdoc]') ||
-        node.querySelector?.('[data-slot="tool-approval-card"], [data-slot="code-card"], .aui-md-table, [data-delegate-card], [data-slot="status-row"], iframe[srcdoc]')
-      ) {
+      if (node.matches?.(THREAD_REDESIGN_SEL)) {
+        return true
+      }
+
+      if (node.childElementCount > 0 && node.querySelector?.(THREAD_REDESIGN_SEL)) {
         return true
       }
     }

@@ -115,3 +115,23 @@ test('mvSummarizeInbox counts unread items and sorts newest first', () => {
     ['b', 'c', 'a']
   )
 })
+
+test('mvRoutePageLabel identifies full-page routes and ignores chat routes', () => {
+  assert.equal(mod.mvRoutePageLabel('/artifacts'), 'Library')
+  assert.equal(mod.mvRoutePageLabel('/artifacts/123'), 'Library')
+  assert.equal(mod.mvRoutePageLabel('/settings'), 'Settings')
+  assert.equal(mod.mvRoutePageLabel('/settings/plugins'), 'Settings')
+  assert.equal(mod.mvRoutePageLabel('/cron'), 'Routines')
+  assert.equal(mod.mvRoutePageLabel('/inbox'), 'Notifications')
+  assert.equal(mod.mvRoutePageLabel('/'), '')
+  assert.equal(mod.mvRoutePageLabel('/session-abc-123'), '')
+})
+
+test('mvCurrentRoute reads hash routes and strips query strings and trailing slashes', () => {
+  mod.window.location = { hash: '#/artifacts/?tab=html', pathname: '/' }
+  assert.equal(mod.mvCurrentRoute(), '/artifacts')
+  mod.window.location = { hash: '#/settings/plugins/', pathname: '/' }
+  assert.equal(mod.mvCurrentRoute(), '/settings/plugins')
+  mod.window.location = { hash: '#/', pathname: '/' }
+  assert.equal(mod.mvCurrentRoute(), '/')
+})
