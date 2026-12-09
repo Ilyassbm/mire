@@ -583,7 +583,10 @@ MODULES.push({
     const unsubBusyMap = sdk.host?.state?.busyBySession?.listen?.(scheduleStatus)
     scheduleJump()
 
+    const onOpenWhatsNew = () => openWhatsNew()
+    window.addEventListener('mire:open-whats-new', onOpenWhatsNew)
     undo.push(() => {
+      window.removeEventListener('mire:open-whats-new', onOpenWhatsNew)
       mo.disconnect()
       window.clearInterval(statusIv)
       window.clearTimeout(statusTimer)

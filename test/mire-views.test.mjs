@@ -121,10 +121,18 @@ test('mvRoutePageLabel identifies full-page routes and ignores chat routes', () 
   assert.equal(mod.mvRoutePageLabel('/artifacts/123'), 'Library')
   assert.equal(mod.mvRoutePageLabel('/settings'), 'Settings')
   assert.equal(mod.mvRoutePageLabel('/settings/plugins'), 'Settings')
+  assert.equal(mod.mvRoutePageLabel('/command-center'), 'Command Center')
+  assert.equal(mod.mvRoutePageLabel('/agents'), 'Agents')
   assert.equal(mod.mvRoutePageLabel('/cron'), 'Routines')
   assert.equal(mod.mvRoutePageLabel('/inbox'), 'Notifications')
   assert.equal(mod.mvRoutePageLabel('/'), '')
   assert.equal(mod.mvRoutePageLabel('/session-abc-123'), '')
+})
+
+test('mvUserIdentity reads Mire name and valid data URI avatar cleanly', () => {
+  assert.deepEqual({ ...mod.mvUserIdentity({ name: 'Ghost', avatar: '' }) }, { name: 'Ghost', avatar: '', initial: 'G' })
+  assert.deepEqual({ ...mod.mvUserIdentity({ name: '', avatar: 'https://evil.example/x.png' }) }, { name: 'You', avatar: '', initial: 'Y' })
+  assert.equal(mod.mvUserIdentity({ name: 'Alex', avatar: 'data:image/png;base64,AAAA' }).avatar, 'data:image/png;base64,AAAA')
 })
 
 test('mvCurrentRoute reads hash routes and strips query strings and trailing slashes', () => {

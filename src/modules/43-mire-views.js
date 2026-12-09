@@ -1249,7 +1249,9 @@ const MV_ROUTE_LABELS = {
   '/cron': 'Routines',
   '/inbox': 'Notifications',
   '/settings': 'Settings',
-  '/capabilities': 'Capabilities',
+  '/capabilities': 'Connectors',
+  '/command-center': 'Command Center',
+  '/agents': 'Agents',
   '/messaging': 'Messaging',
   '/connections': 'Connections',
   '/webhooks': 'Webhooks',
@@ -1373,6 +1375,384 @@ const mvOpenSettings = () => {
     sdk.host?.runAction?.('view.openSettings')
   }
   window.setTimeout(() => syncOptionBChrome(), 40)
+}
+
+function mvNavigatePage(route) {
+  if (mvCurrentRoute() === route.split('?')[0]) {
+    mvReturnToChats()
+    return
+  }
+  mvTrackChatLocation()
+  if (typeof sdk.host?.navigate === 'function') {
+    sdk.host.navigate(route)
+  } else {
+    window.location.hash = `#${route}`
+  }
+  window.setTimeout(() => syncOptionBChrome(), 40)
+}
+
+function mvOpenUpdates() {
+  mvTrackChatLocation()
+  try {
+    window.hermesDesktop?.updates?.check?.()
+  } catch {
+    // ignore if unavailable
+  }
+  const route = '/settings?tab=about&page=updates'
+  if (typeof sdk.host?.navigate === 'function') {
+    sdk.host.navigate(route)
+  } else {
+    window.location.hash = `#${route}`
+  }
+  window.setTimeout(() => syncOptionBChrome(), 40)
+}
+
+function mvOpenMireSettings() {
+  mvTrackChatLocation()
+  const href = typeof sdk.pluginSettingsHref === 'function' ? sdk.pluginSettingsHref(ID) : '/settings?tab=plugins'
+  if (typeof sdk.host?.navigate === 'function') {
+    sdk.host.navigate(href)
+  } else {
+    window.location.hash = `#${href}`
+  }
+  window.setTimeout(() => syncOptionBChrome(), 40)
+}
+
+function mvSafeConfig() {
+  try {
+    return typeof getConfig === 'function' ? getConfig() || {} : {}
+  } catch {
+    return {}
+  }
+}
+
+function mvApplyConfig(patch) {
+  try {
+    if (typeof setConfig === 'function') setConfig(patch)
+  } catch {
+    // ignore
+  }
+}
+
+function mvUserIdentity(cfg = mvSafeConfig()) {
+  const name = String(cfg?.name || '').trim() || 'You'
+  const avatar = typeof cfg?.avatar === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(cfg.avatar) ? cfg.avatar : ''
+  const initial = Array.from(name)[0]?.toLocaleUpperCase() || 'Y'
+  return { name, avatar, initial }
+}
+
+const MV_ICON_CHEV_DOWN =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>'
+const MV_ICON_CHEV_RIGHT =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'
+const MV_ICON_WORKSPACE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h5.5v5.5H4.5zM14 4.5h5.5v5.5H14zM4.5 14h5.5v5.5H4.5zM16.75 14v5.5M14 16.75h5.5"/></svg>'
+const MV_ICON_GLOBE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>'
+const MV_ICON_SUN =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+const MV_ICON_UPDATE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg>'
+const MV_ICON_HELP =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+
+// ── Account Pill Upward Popover Menu with Submenus (#mg-acct-menu) ──────────
+let mvAcctMenuEl = null
+let mvAcctCleanup = null
+
+function mvCloseAcctMenu() {
+  mvAcctCleanup?.()
+  mvAcctCleanup = null
+  mvAcctMenuEl?.remove()
+  mvAcctMenuEl = null
+  const pill = document.getElementById('mg-acct-pill')
+  if (pill) {
+    pill.dataset.mgOpen = '0'
+    pill.setAttribute('aria-expanded', 'false')
+  }
+}
+
+function mvMakeMenuBtn(label, { icon = '', kbd = '', onClick } = {}) {
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'mg-am-item'
+  if (icon) {
+    const ic = document.createElement('span')
+    ic.className = 'mg-am-ic'
+    ic.innerHTML = icon
+    btn.appendChild(ic)
+  }
+  const tx = document.createElement('span')
+  tx.className = 'mg-am-lbl'
+  tx.textContent = label
+  btn.appendChild(tx)
+  if (kbd) {
+    const k = document.createElement('span')
+    k.className = 'mg-am-kbd'
+    k.textContent = kbd
+    btn.appendChild(k)
+  }
+  btn.onclick = event => {
+    event.preventDefault()
+    event.stopPropagation()
+    onClick?.()
+  }
+  return btn
+}
+
+function mvBuildAppearanceSubmenu() {
+  const panel = document.createElement('div')
+  panel.className = 'mg-am-sub mg-am-ap'
+
+  const renderPanel = () => {
+    const cfg = mvSafeConfig()
+    const theme = cfg.theme === 'light' || cfg.theme === 'system' ? cfg.theme : 'dark'
+    const density = cfg.density === 'compact' ? 'compact' : 'comfortable'
+    const chatStyle = cfg.chatStyle === 'editorial' ? 'editorial' : 'bubbles'
+    const measure = cfg.measure === 'narrow' || cfg.measure === 'wide' ? cfg.measure : 'normal'
+    const thinking = cfg.thinking === 'line' ? 'line' : 'live'
+    const toolsOn = cfg.tools !== 'hidden'
+    const accentOn = cfg.botAccent !== 'off'
+    const motionOn = cfg.motion !== 'off'
+
+    panel.replaceChildren()
+
+    const addSeg = (label, options, current, onPick) => {
+      const row = document.createElement('div')
+      row.className = 'mg-am-ctrl'
+      const lbl = document.createElement('span')
+      lbl.className = 'mg-am-clbl'
+      lbl.textContent = label
+      const seg = document.createElement('div')
+      seg.className = 'mg-am-seg'
+      for (const [val, text] of options) {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'mg-am-sbtn'
+        b.dataset.mgOn = current === val ? '1' : '0'
+        b.textContent = text
+        b.onclick = e => {
+          e.preventDefault()
+          e.stopPropagation()
+          onPick(val)
+          renderPanel()
+        }
+        seg.appendChild(b)
+      }
+      row.append(lbl, seg)
+      panel.appendChild(row)
+    }
+
+    const addSwitch = (label, checked, onToggle) => {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.className = 'mg-am-trow'
+      const lbl = document.createElement('span')
+      lbl.className = 'mg-am-clbl'
+      lbl.textContent = label
+      const sw = document.createElement('span')
+      sw.className = 'mg-am-sw'
+      sw.dataset.mgOn = checked ? '1' : '0'
+      sw.appendChild(document.createElement('i'))
+      row.append(lbl, sw)
+      row.onclick = e => {
+        e.preventDefault()
+        e.stopPropagation()
+        onToggle(!checked)
+        renderPanel()
+      }
+      panel.appendChild(row)
+    }
+
+    addSeg('Theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'Auto']], theme, v => mvApplyConfig({ theme: v }))
+    addSeg('Density', [['comfortable', 'Comfy'], ['compact', 'Compact']], density, v => mvApplyConfig({ density: v }))
+    addSeg('Chat style', [['bubbles', 'Bubbles'], ['editorial', 'Editorial']], chatStyle, v => mvApplyConfig({ chatStyle: v }))
+    addSeg('Width', [['narrow', 'S'], ['normal', 'M'], ['wide', 'L']], measure, v => mvApplyConfig({ measure: v }))
+    addSeg('Thinking', [['live', 'Live'], ['line', 'Hidden']], thinking, v => mvApplyConfig({ thinking: v }))
+
+    const sep1 = document.createElement('div')
+    sep1.className = 'mg-am-sep'
+    panel.appendChild(sep1)
+
+    addSwitch('Show tool calls', toolsOn, v => mvApplyConfig({ tools: v ? 'shown' : 'hidden' }))
+    addSwitch('Bot colour accent', accentOn, v => mvApplyConfig({ botAccent: v ? 'on' : 'off' }))
+    addSwitch('Animations', motionOn, v => mvApplyConfig({ motion: v ? 'on' : 'off' }))
+
+    const sep2 = document.createElement('div')
+    sep2.className = 'mg-am-sep'
+    panel.appendChild(sep2)
+
+    panel.appendChild(
+      mvMakeMenuBtn('All Mire settings →', {
+        onClick: () => {
+          mvCloseAcctMenu()
+          mvOpenMireSettings()
+        }
+      })
+    )
+  }
+
+  renderPanel()
+  return { panel, renderPanel }
+}
+
+function mvOpenAcctMenu(pillEl) {
+  const pill = pillEl || document.getElementById('mg-acct-pill')
+  if (!pill) return
+  if (mvAcctMenuEl && mvAcctMenuEl.isConnected) {
+    mvCloseAcctMenu()
+    return
+  }
+  mvCloseNotifPopover()
+
+  const menu = document.createElement('div')
+  menu.id = 'mg-acct-menu'
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', 'Account and navigation')
+
+  const subWraps = []
+  const activateSub = activeWrap => {
+    for (const w of subWraps) {
+      const on = w === activeWrap
+      w.dataset.mgSubOpen = on ? '1' : '0'
+      if (on) {
+        const sub = w.querySelector(':scope > .mg-am-sub')
+        if (sub) {
+          sub.style.top = ''
+          sub.style.bottom = '-6px'
+          const r = sub.getBoundingClientRect()
+          if (r.top < 10) {
+            sub.style.bottom = ''
+            sub.style.top = `${Math.round(10 - w.getBoundingClientRect().top)}px`
+          }
+        }
+      }
+    }
+  }
+
+  const addSubmenu = (label, icon, subEl) => {
+    const wrap = document.createElement('div')
+    wrap.className = 'mg-am-sub-wrap'
+    wrap.dataset.mgSubOpen = '0'
+    const trig = document.createElement('button')
+    trig.type = 'button'
+    trig.className = 'mg-am-item'
+    trig.innerHTML = `<span class="mg-am-ic">${icon}</span><span class="mg-am-lbl">${label}</span><span class="mg-am-arr">${MV_ICON_CHEV_RIGHT}</span>`
+    trig.onclick = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      activateSub(wrap.dataset.mgSubOpen === '1' ? null : wrap)
+    }
+    wrap.addEventListener('mouseenter', () => activateSub(wrap))
+    wrap.append(trig, subEl)
+    subWraps.push(wrap)
+    menu.appendChild(wrap)
+  }
+
+  const clearHoverSub = el => {
+    el.addEventListener('mouseenter', () => activateSub(null))
+    return el
+  }
+
+  // Row 1: Settings
+  menu.appendChild(
+    clearHoverSub(
+      mvMakeMenuBtn('Settings', {
+        icon: MV_ICON_GEAR,
+        kbd: '⌘,',
+        onClick: () => {
+          mvCloseAcctMenu()
+          mvOpenSettings()
+        }
+      })
+    )
+  )
+
+  // Row 2: Workspace ›
+  const wsSub = document.createElement('div')
+  wsSub.className = 'mg-am-sub'
+  wsSub.append(
+    mvMakeMenuBtn('Library', { icon: MV_ICON_LIBRARY, kbd: '⌥⇧L', onClick: () => { mvCloseAcctMenu(); mvOpenLibrary() } }),
+    mvMakeMenuBtn('Connectors & Skills', { icon: MV_ICON_WORKSPACE, onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/capabilities?tab=connectors') } }),
+    mvMakeMenuBtn('Command Center', { onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/command-center') } }),
+    mvMakeMenuBtn('Agents & Profiles', { onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/agents') } })
+  )
+  addSubmenu('Workspace', MV_ICON_WORKSPACE, wsSub)
+
+  // Row 3: Network & Channels ›
+  const netSub = document.createElement('div')
+  netSub.className = 'mg-am-sub'
+  netSub.append(
+    mvMakeMenuBtn('Messaging', { onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/messaging') } }),
+    mvMakeMenuBtn('Connections', { onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/connections') } }),
+    mvMakeMenuBtn('Webhooks', { onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/webhooks') } })
+  )
+  addSubmenu('Network & Channels', MV_ICON_GLOBE, netSub)
+
+  // Row 4: Appearance › (rich Mire plugin settings)
+  const { panel: apSub } = mvBuildAppearanceSubmenu()
+  addSubmenu('Appearance', MV_ICON_SUN, apSub)
+
+  const sep = document.createElement('div')
+  sep.className = 'mg-am-sep'
+  menu.appendChild(sep)
+
+  // Row 5: Check for updates (replaces Export chat)
+  menu.appendChild(
+    clearHoverSub(
+      mvMakeMenuBtn('Check for updates', {
+        icon: MV_ICON_UPDATE,
+        onClick: () => {
+          mvCloseAcctMenu()
+          mvOpenUpdates()
+        }
+      })
+    )
+  )
+
+  // Row 6: Shortcuts & What's new
+  menu.appendChild(
+    clearHoverSub(
+      mvMakeMenuBtn("Shortcuts & What's new", {
+        icon: MV_ICON_HELP,
+        onClick: () => {
+          mvCloseAcctMenu()
+          window.dispatchEvent(new CustomEvent('mire:open-whats-new'))
+        }
+      })
+    )
+  )
+
+  document.body.appendChild(menu)
+  mvAcctMenuEl = menu
+  pill.dataset.mgOpen = '1'
+  pill.setAttribute('aria-expanded', 'true')
+
+  const pr = pill.getBoundingClientRect()
+  const foot = pill.closest('#mf-footer')
+  const fr = foot ? foot.getBoundingClientRect() : pr
+  const w = Math.max(220, Math.min(254, Math.round(fr.width - 20)))
+  menu.style.width = `${w}px`
+  menu.style.left = `${Math.max(8, Math.round(fr.left + 10))}px`
+  menu.style.bottom = `${Math.max(12, Math.round(window.innerHeight - fr.top + 6))}px`
+
+  const onDown = e => {
+    if (menu.contains(e.target) || pill.contains(e.target)) return
+    mvCloseAcctMenu()
+  }
+  const onKey = e => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      mvCloseAcctMenu()
+    }
+  }
+  window.addEventListener('pointerdown', onDown, true)
+  window.addEventListener('keydown', onKey, true)
+  mvAcctCleanup = () => {
+    window.removeEventListener('pointerdown', onDown, true)
+    window.removeEventListener('keydown', onKey, true)
+  }
 }
 
 // ── Notifications Hover / Click Popover (#mg-notif-pop) ─────────────────────
@@ -1880,30 +2260,60 @@ function syncOptionBChrome() {
     }
   }
 
-  // 2. Bottom footer icons (#mf-footer): Library + Settings | Bots↔Chats + Connectors (4 icons total)
+  // 2. Bottom footer (#mf-footer): Option C — clean Profile Pill (opens upward submenu) + Bots↔Chats button
   const foot = mvFindFooterHost()
   if (foot) {
-    let bar = document.getElementById('mg-views-bar')
-    const footSig = `${active === 'library' ? 1 : 0}:${active === 'settings' ? 1 : 0}`
+    document.getElementById('mg-views-bar')?.remove()
+    if (foot.dataset.mgAcctDock !== '1') foot.dataset.mgAcctDock = '1'
+    delete foot.dataset.mgUnifiedDock
 
-    if (!bar || bar.parentElement !== foot || bar !== foot.firstElementChild) {
-      bar?.remove()
-      bar = document.createElement('div')
-      bar.id = 'mg-views-bar'
-      bar.setAttribute('role', 'toolbar')
-      bar.setAttribute('aria-label', 'Mire views')
-      foot.prepend(bar)
-      bar.dataset.mgSig = ''
+    let pill = document.getElementById('mg-acct-pill')
+    const id = mvUserIdentity()
+    const isOpen = Boolean(mvAcctMenuEl && mvAcctMenuEl.isConnected)
+    const pillSig = `${id.name}|${id.avatar ? id.avatar.slice(-24) : id.initial}|${isOpen ? 1 : 0}`
+
+    if (!pill || pill.parentElement !== foot || pill !== foot.firstElementChild) {
+      pill?.remove()
+      pill = document.createElement('button')
+      pill.id = 'mg-acct-pill'
+      pill.type = 'button'
+      pill.setAttribute('aria-haspopup', 'menu')
+      pill.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
+      pill.onclick = event => {
+        event.preventDefault()
+        event.stopPropagation()
+        mvOpenAcctMenu(pill)
+      }
+      foot.prepend(pill)
+      pill.dataset.mgSig = ''
     }
 
-    if (foot.dataset.mgUnifiedDock !== '1') foot.dataset.mgUnifiedDock = '1'
+    if (pill.dataset.mgSig !== pillSig) {
+      pill.dataset.mgSig = pillSig
+      pill.dataset.mgOpen = isOpen ? '1' : '0'
+      pill.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
 
-    if (bar.dataset.mgSig !== footSig) {
-      bar.dataset.mgSig = footSig
-      bar.replaceChildren(
-        mvMakeMiniBtn('library', 'Library (⌥⇧L)', MV_ICON_LIBRARY, mvOpenLibrary, active === 'library', 0, false),
-        mvMakeMiniBtn('settings', 'Settings (⌘,)', MV_ICON_GEAR, mvOpenSettings, active === 'settings', 0, false)
-      )
+      const av = document.createElement('span')
+      av.className = 'mg-ap-av'
+      if (id.avatar) {
+        const img = document.createElement('img')
+        img.src = id.avatar
+        img.alt = ''
+        img.draggable = false
+        av.appendChild(img)
+      } else {
+        av.textContent = id.initial
+      }
+
+      const name = document.createElement('span')
+      name.className = 'mg-ap-name'
+      name.textContent = id.name
+
+      const chev = document.createElement('span')
+      chev.className = 'mg-ap-chev'
+      chev.innerHTML = MV_ICON_CHEV_DOWN
+
+      pill.replaceChildren(av, name, chev)
     }
   }
 
@@ -1938,7 +2348,7 @@ MODULES.push({
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-top-views' || n.id === 'mg-page-back' || n.id === 'mg-notif-pop') continue
+          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-top-views' || n.id === 'mg-page-back' || n.id === 'mg-notif-pop' || n.id === 'mg-acct-pill' || n.id === 'mg-acct-menu') continue
           if (n.id === 'mf-footer' || n.matches?.('[data-slot="workspace-page-layer"], [data-bb-left-zone], [data-slot="sidebar"], [data-slot="bots-roster"]')) {
             schedule()
             return
@@ -1971,6 +2381,11 @@ MODULES.push({
     const onBadge = () => syncOptionBChrome()
     mvBadgeListeners.add(onBadge)
     cleanups.push(() => mvBadgeListeners.delete(onBadge))
+
+    if (typeof subscribe === 'function') {
+      const unsubCfg = subscribe(() => syncOptionBChrome())
+      if (typeof unsubCfg === 'function') cleanups.push(unsubCfg)
+    }
 
     const onKey = event => {
       if (event.defaultPrevented) return
@@ -2072,10 +2487,13 @@ MODULES.push({
         try { fn() } catch {}
       }
       mvCloseNotifPopover()
+      mvCloseAcctMenu()
       document.getElementById('mg-top-views')?.remove()
+      document.getElementById('mg-acct-pill')?.remove()
       document.getElementById('mg-views-bar')?.remove()
       document.getElementById('mg-page-back')?.remove()
       document.querySelectorAll('[data-mg-has-top-views]').forEach(n => delete n.dataset.mgHasTopViews)
+      document.querySelectorAll('[data-mg-acct-dock]').forEach(n => delete n.dataset.mgAcctDock)
     }
   }
 })
