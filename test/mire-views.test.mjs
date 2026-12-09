@@ -142,3 +142,23 @@ test('mvResolveReturnRoute restores the previous session instead of opening a bl
   assert.equal(mod.mvResolveReturnRoute('/artifacts', 'sess-old', ''), '/sess-old')
   assert.equal(mod.mvResolveReturnRoute('/', '', ''), '/')
 })
+
+test('mvMergeNotifications deduplicates across sources, applies read set, and prioritizes approvals & unread', () => {
+  const merged = mod.mvMergeNotifications(
+    [
+      { dedupeKey: 's1', kind: 'routine', title: 'Cron A', delivered_at: 1000, unread: true },
+      { dedupeKey: 's1', kind: 'inbox', title: 'Cron A dup', delivered_at: 1000, unread: true },
+      { dedupeKey: 's2', kind: 'inbox', title: 'Read item', delivered_at: 2000, unread: true },
+      { dedupeKey: 's3', kind: 'approval', title: 'Approve tool', delivered_at: 500, unread: true },
+      { dedupeKey: 's4', kind: 'inbox', title: 'Newest unread', delivered_at: 3000, unread: true }
+    ],
+    new Set(['s2'])
+  )
+
+  assert.equal(merged.total, 4)
+  assert.equal(merged.unread, 3)
+  assert.deepEqual(
+    Array.from(merged.items.map(i => i.dedupeKey)),
+    ['s3', 's4', 's1', 's2']
+  )
+})

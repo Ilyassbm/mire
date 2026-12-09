@@ -102,6 +102,59 @@ function mvSummarizeInbox(items) {
   return { total: list.length, unread, items: list }
 }
 
+const MV_NOTIF_READ_KEY = 'mire.notif.read.v1'
+
+function mvLoadReadIds() {
+  try {
+    const raw = window.localStorage?.getItem(MV_NOTIF_READ_KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    return new Set(Array.isArray(arr) ? arr.slice(-200).map(String) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function mvSaveReadIds(set) {
+  try {
+    window.localStorage?.setItem(MV_NOTIF_READ_KEY, JSON.stringify([...set].slice(-200)))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function mvToEpochMs(raw) {
+  if (!raw) return 0
+  if (typeof raw === 'number') return raw > 1e12 ? raw : raw * 1000
+  const parsed = Date.parse(String(raw))
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function mvMergeNotifications(items, readIds = new Set()) {
+  const seen = new Set()
+  const out = []
+  for (const raw of items || []) {
+    if (!raw) continue
+    const key = String(raw.dedupeKey || raw.session_id || raw.id || '')
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    const ts = mvToEpochMs(raw.delivered_at)
+    const isReadLocally = readIds.has(key) || (raw.id && readIds.has(String(raw.id)))
+    const unread = raw.kind === 'approval' ? true : Boolean(raw.unread) && !isReadLocally
+    out.push({ ...raw, id: String(raw.id || key), dedupeKey: key, delivered_at: ts, unread })
+  }
+  out.sort((a, b) => {
+    const pa = a.kind === 'approval' ? 2 : a.unread ? 1 : 0
+    const pb = b.kind === 'approval' ? 2 : b.unread ? 1 : 0
+    if (pa !== pb) return pb - pa
+    return (b.delivered_at || 0) - (a.delivered_at || 0)
+  })
+  return {
+    items: out,
+    total: out.length,
+    unread: out.filter(i => i.unread).length
+  }
+}
+
 // ── Shared live state for sidebar badges (unread notifications + failed routines) ──
 const mvBadgeState = { unread: 0, routineAlert: false }
 const mvBadgeListeners = new Set()
@@ -155,17 +208,183 @@ async function mvFetchAllProfiles() {
   return [{ name: active, ...mvProfileLook(active) }]
 }
 
-async function mvRefreshBadges() {
-  try {
-    const res = await mvReq('inbox.list', { limit: 100 }, 10000)
-    const nextUnread = Number(res?.unread_count ?? (Array.isArray(res?.items) ? res.items.filter(i => i.unread).length : 0)) || 0
-    if (nextUnread !== mvBadgeState.unread) {
-      mvBadgeState.unread = nextUnread
-      mvEmitBadge()
-    }
-  } catch {
-    // inbox.list optional on older gateways
+const mvNotifCache = {
+  items: [],
+  loadedAt: 0,
+  loading: false,
+  error: ''
+}
+
+function mvCollectLiveApprovals() {
+  const out = []
+  if (typeof document === 'undefined' || !document.querySelectorAll) return out
+  let idx = 0
+  for (const card of document.querySelectorAll('[data-slot="tool-approval"], [data-slot="tool-approval-card"]')) {
+    if (card.closest('form, [data-slot="room-composer-surface"]')) continue
+    if (!card.querySelector('button:not(:disabled)')) continue
+    const title = card.querySelector('h1, h2, h3, [data-slot="title"], strong')?.textContent?.trim() || 'Approval needed'
+    const thread = card.closest('[data-slot="thread"]')
+    const targetAttr = thread?.closest?.('[data-composer-target]')?.getAttribute('data-composer-target') || ''
+    const sid = targetAttr.startsWith('tile:') ? targetAttr.slice(5) : ''
+    out.push({
+      id: `approval:${sid || idx}`,
+      dedupeKey: `approval:${sid || idx}`,
+      source: 'approval',
+      kind: 'approval',
+      title,
+      preview: 'Waiting on your approval to continue',
+      profile: 'default',
+      profileTitle: 'Action needed',
+      profileColor: '#f5b942',
+      delivered_at: Date.now(),
+      session_id: sid,
+      unread: true,
+      running: false,
+      focusCard: card
+    })
+    idx += 1
   }
+  return out
+}
+
+async function mvFetchAllNotifications(force = false) {
+  if (mvNotifCache.loading) return mvNotifCache.items
+  if (!force && mvNotifCache.loadedAt && Date.now() - mvNotifCache.loadedAt < 12_000) {
+    return mvNotifCache.items
+  }
+  mvNotifCache.loading = true
+  mvNotifCache.error = ''
+  try {
+    const profiles = await mvFetchAllProfiles()
+    const readIds = mvLoadReadIds()
+    const collected = [...mvCollectLiveApprovals()]
+    let inboxCount = 0
+    let hasRoutineError = false
+    const recentCutoff = Date.now() - 48 * 3600_000
+
+    await Promise.all(
+      profiles.map(async p => {
+        // 1. Profile-scoped inbox.list (Hermes v1.0.0)
+        try {
+          const res = await mvReq('inbox.list', { limit: 40, profile: p.name }, 9000)
+          const arr = Array.isArray(res?.items) ? res.items : []
+          for (const item of arr) {
+            inboxCount += 1
+            collected.push({
+              id: `inbox:${p.name}:${item.session_id || item.job_id}:${item.delivered_at || 0}`,
+              dedupeKey: item.session_id || `inbox:${p.name}:${item.job_id}:${item.delivered_at || 0}`,
+              source: 'inbox',
+              kind: item.running ? 'running' : 'inbox',
+              title: item.job_name || 'Scheduled run',
+              preview: item.preview || '',
+              profile: p.name,
+              profileTitle: p.title,
+              profileColor: p.color,
+              delivered_at: item.delivered_at,
+              session_id: item.session_id || '',
+              unread: Boolean(item.unread),
+              running: Boolean(item.running)
+            })
+          }
+        } catch {
+          // inbox.list optional on older/remote gateways
+        }
+
+        // 2. Profile-scoped cron.manage recent runs & failures (always enriches + acts as fallback)
+        try {
+          const res = await mvReq('cron.manage', { action: 'list', include_disabled: true, profile: p.name }, 9000)
+          const jobs = Array.isArray(res?.jobs) ? res.jobs : Array.isArray(res) ? res : []
+          for (const j of jobs) {
+            const st = String(j.last_status || '').toLowerCase()
+            if (st === 'error' || st === 'failed') hasRoutineError = true
+            const lastMs = mvToEpochMs(j.last_run_at || j.updated_at)
+            if (!lastMs && st !== 'error' && st !== 'failed') continue
+            const sid = j.last_session_id || j.session_id || ''
+            const key = sid || `cron:${p.name}:${j.job_id || j.name}:${lastMs}`
+            collected.push({
+              id: key,
+              dedupeKey: key,
+              source: 'cron',
+              kind: st === 'error' || st === 'failed' ? 'error' : 'routine',
+              title: j.name || j.job_id || 'Routine run',
+              preview: j.last_error || j.prompt_preview || (st ? `Last status: ${st}` : 'Routine finished'),
+              profile: p.name,
+              profileTitle: p.title,
+              profileColor: p.color,
+              delivered_at: lastMs || Date.now(),
+              session_id: sid,
+              unread: (st === 'error' || st === 'failed' || lastMs >= recentCutoff) && !readIds.has(key),
+              running: st === 'running'
+            })
+          }
+        } catch {
+          // cron.manage optional
+        }
+      })
+    )
+
+    // 3. Fallback: if inbox.list returned nothing across all bots, also check recent unread/cron sessions
+    if (inboxCount === 0) {
+      await Promise.all(
+        profiles.slice(0, 8).map(async p => {
+          try {
+            const res = await mvReq('sessions.list', { limit: 8, profile: p.name }, 8000)
+            const list = Array.isArray(res?.sessions) ? res.sessions : Array.isArray(res) ? res : []
+            for (const s of list) {
+              const sid = String(s.session_id || s.id || '').trim()
+              if (!sid) continue
+              const isCronLike = Boolean(s.cron_job_id || s.job_id || /^cron[:_-]/i.test(String(s.source || s.title || '')))
+              const isUnread = Boolean(s.unread || s.has_unread)
+              if (!isUnread && !isCronLike) continue
+              const ts = mvToEpochMs(s.updated_at || s.last_active || s.created_at)
+              collected.push({
+                id: `sess:${sid}`,
+                dedupeKey: sid,
+                source: 'session',
+                kind: isCronLike ? 'routine' : 'session',
+                title: s.title || 'Bot update',
+                preview: s.preview || s.last_message_preview || '',
+                profile: p.name,
+                profileTitle: p.title,
+                profileColor: p.color,
+                delivered_at: ts,
+                session_id: sid,
+                unread: isUnread || (isCronLike && ts >= recentCutoff && !readIds.has(sid)),
+                running: Boolean(s.running)
+              })
+            }
+          } catch {
+            // sessions.list optional
+          }
+        })
+      )
+    }
+
+    const merged = mvMergeNotifications(collected, readIds)
+    mvNotifCache.items = merged.items
+    mvNotifCache.loadedAt = Date.now()
+
+    let changed = false
+    if (merged.unread !== mvBadgeState.unread) {
+      mvBadgeState.unread = merged.unread
+      changed = true
+    }
+    if (hasRoutineError !== mvBadgeState.routineAlert) {
+      mvBadgeState.routineAlert = hasRoutineError
+      changed = true
+    }
+    if (changed) mvEmitBadge()
+    return merged.items
+  } catch (e) {
+    mvNotifCache.error = String(e?.message || e || '')
+    return mvNotifCache.items
+  } finally {
+    mvNotifCache.loading = false
+  }
+}
+
+async function mvRefreshBadges() {
+  await mvFetchAllNotifications(true)
 }
 
 // ── 1. Mire Routines Workspace ──────────────────────────────────────────────
@@ -1140,7 +1359,7 @@ const mvOpenLibrary = () => {
 }
 
 const mvOpenRoutines = () => mvOpenWorkspace('routines', 'Routines', () => jsx(MireRoutinesWorkspace, {}), '/cron')
-const mvOpenNotifications = () => mvOpenWorkspace('notifications', 'Notifications', () => jsx(MireNotificationsWorkspace, {}), '/inbox')
+const mvOpenNotifications = () => mvToggleNotifPopover(true)
 
 const mvOpenSettings = () => {
   if (mvCurrentRoute().startsWith('/settings')) {
@@ -1156,9 +1375,369 @@ const mvOpenSettings = () => {
   window.setTimeout(() => syncOptionBChrome(), 40)
 }
 
-// ── Unified Bottom Footer Icon Bar (#mf-footer) + ← Chats Page Back Bar ──
+// ── Notifications Hover / Click Popover (#mg-notif-pop) ─────────────────────
+let mvNotifPopEl = null
+let mvNotifPinned = false
+let mvNotifFilter = 'all' // 'all' | 'unread'
+let mvNotifHoverOpenT = 0
+let mvNotifHoverCloseT = 0
+let mvNotifOutsideCleanup = null
+
+function mvClearNotifTimers() {
+  if (mvNotifHoverOpenT) { window.clearTimeout(mvNotifHoverOpenT); mvNotifHoverOpenT = 0 }
+  if (mvNotifHoverCloseT) { window.clearTimeout(mvNotifHoverCloseT); mvNotifHoverCloseT = 0 }
+}
+
+function mvCloseNotifPopover() {
+  mvClearNotifTimers()
+  mvNotifPinned = false
+  mvNotifOutsideCleanup?.()
+  mvNotifOutsideCleanup = null
+  mvNotifPopEl?.remove()
+  mvNotifPopEl = null
+  const bell = document.querySelector('#mg-top-views [data-mg-view-btn="notifications"]')
+  if (bell) bell.dataset.mgOn = '0'
+}
+
+function mvScheduleNotifClose() {
+  if (mvNotifPinned) return
+  if (mvNotifHoverCloseT) window.clearTimeout(mvNotifHoverCloseT)
+  mvNotifHoverCloseT = window.setTimeout(() => {
+    mvNotifHoverCloseT = 0
+    if (!mvNotifPinned) mvCloseNotifPopover()
+  }, 240)
+}
+
+async function mvMarkNotifRead(item) {
+  const readIds = mvLoadReadIds()
+  readIds.add(item.dedupeKey || item.id)
+  mvSaveReadIds(readIds)
+  if (item.source === 'inbox' && item.session_id) {
+    try {
+      await mvReq('inbox.read', { session_id: item.session_id, unread: false, profile: item.profile }, 8000)
+    } catch {
+      // ignore
+    }
+  }
+  mvNotifCache.items = mvNotifCache.items.map(x =>
+    x.dedupeKey === item.dedupeKey ? { ...x, unread: false } : x
+  )
+  const unread = mvNotifCache.items.filter(x => x.unread).length
+  if (unread !== mvBadgeState.unread) {
+    mvBadgeState.unread = unread
+    mvEmitBadge()
+  }
+}
+
+async function mvMarkAllNotifsRead() {
+  const readIds = mvLoadReadIds()
+  const inboxUnread = []
+  for (const item of mvNotifCache.items) {
+    if (item.kind !== 'approval') {
+      readIds.add(item.dedupeKey || item.id)
+      if (item.source === 'inbox' && item.unread && item.session_id) {
+        inboxUnread.push(item)
+      }
+    }
+  }
+  mvSaveReadIds(readIds)
+  if (inboxUnread.length) {
+    await Promise.allSettled(
+      inboxUnread.map(it => mvReq('inbox.read', { session_id: it.session_id, unread: false, profile: it.profile }, 8000))
+    )
+  }
+  mvNotifCache.items = mvNotifCache.items.map(x => (x.kind === 'approval' ? x : { ...x, unread: false }))
+  mvBadgeState.unread = mvNotifCache.items.filter(x => x.unread).length
+  mvEmitBadge()
+  mvRenderNotifPopoverBody()
+}
+
+function mvActivateNotifItem(item) {
+  mvCloseNotifPopover()
+  if (item.kind === 'approval' && item.focusCard?.isConnected) {
+    if (mvRoutePageLabel()) mvReturnToChats()
+    try {
+      item.focusCard.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } catch {}
+    return
+  }
+  if (item.unread) void mvMarkNotifRead(item)
+  if (item.session_id) {
+    if (mvRoutePageLabel()) mvReturnToChats()
+    if (typeof sdk.host?.openSession === 'function') {
+      void sdk.host.openSession(item.session_id, { intent: 'tab', profile: item.profile }).catch(() => {
+        sdk.host?.navigate?.(`/${encodeURIComponent(item.session_id)}`)
+      })
+    } else {
+      sdk.host?.navigate?.(`/${encodeURIComponent(item.session_id)}`)
+    }
+    return
+  }
+  mvOpenRoutines()
+}
+
+function mvRenderNotifPopoverBody() {
+  if (!mvNotifPopEl || !mvNotifPopEl.isConnected) return
+  const listEl = mvNotifPopEl.querySelector('.mg-np-list')
+  const countEl = mvNotifPopEl.querySelector('.mg-np-cnt')
+  const markBtn = mvNotifPopEl.querySelector('.mg-np-mark')
+  const allBtn = mvNotifPopEl.querySelector('[data-np-tab="all"]')
+  const unreadBtn = mvNotifPopEl.querySelector('[data-np-tab="unread"]')
+  if (!listEl) return
+
+  const items = mvNotifCache.items || []
+  const unreadCount = items.filter(i => i.unread).length
+  const visible = mvNotifFilter === 'unread' ? items.filter(i => i.unread) : items
+
+  if (countEl) {
+    countEl.textContent = unreadCount > 0 ? String(unreadCount) : ''
+    countEl.hidden = unreadCount === 0
+  }
+  if (markBtn) markBtn.disabled = unreadCount === 0
+  if (allBtn) allBtn.dataset.mgOn = mvNotifFilter === 'all' ? '1' : '0'
+  if (unreadBtn) unreadBtn.dataset.mgOn = mvNotifFilter === 'unread' ? '1' : '0'
+
+  if (mvNotifCache.loading && !items.length) {
+    listEl.innerHTML = '<div class="mg-np-empty">Loading notifications…</div>'
+    return
+  }
+
+  if (!visible.length) {
+    const msg = mvNotifFilter === 'unread' ? 'All caught up.' : 'No recent alerts or routine runs.'
+    listEl.innerHTML = `<div class="mg-np-empty">${msg}</div>`
+    return
+  }
+
+  listEl.replaceChildren()
+  for (const item of visible.slice(0, 30)) {
+    const row = document.createElement('button')
+    row.type = 'button'
+    row.className = 'mg-np-row'
+    row.dataset.mgUnread = item.unread ? '1' : '0'
+    row.dataset.mgKind = item.kind || 'inbox'
+
+    const dot = document.createElement('span')
+    dot.className = 'mg-np-dot'
+    dot.style.background = item.profileColor || '#d4d4d4'
+
+    const text = document.createElement('span')
+    text.className = 'mg-np-tx'
+
+    const top = document.createElement('span')
+    top.className = 'mg-np-t1'
+    const ttl = document.createElement('span')
+    ttl.className = 'mg-np-title'
+    ttl.textContent = item.title || 'Notification'
+    top.appendChild(ttl)
+
+    if (item.kind === 'error') {
+      const tag = document.createElement('span')
+      tag.className = 'mg-np-tag mg-np-tag-err'
+      tag.textContent = 'Error'
+      top.appendChild(tag)
+    } else if (item.kind === 'approval') {
+      const tag = document.createElement('span')
+      tag.className = 'mg-np-tag mg-np-tag-warn'
+      tag.textContent = 'Approval'
+      top.appendChild(tag)
+    } else if (item.running) {
+      const tag = document.createElement('span')
+      tag.className = 'mg-np-tag'
+      tag.textContent = 'Running'
+      top.appendChild(tag)
+    }
+
+    const sub = document.createElement('span')
+    sub.className = 'mg-np-t2'
+    const metaParts = [item.profileTitle, item.preview].filter(Boolean)
+    sub.textContent = metaParts.join(' · ')
+
+    text.append(top, sub)
+
+    const right = document.createElement('span')
+    right.className = 'mg-np-right'
+    const when = document.createElement('span')
+    when.className = 'mg-np-when'
+    when.textContent = mvRelTime(item.delivered_at)
+    right.appendChild(when)
+    if (item.unread) {
+      const u = document.createElement('span')
+      u.className = 'mg-np-udot'
+      right.appendChild(u)
+    }
+
+    row.append(dot, text, right)
+    row.onclick = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      mvActivateNotifItem(item)
+    }
+    listEl.appendChild(row)
+  }
+}
+
+function mvPositionNotifPopover(anchor) {
+  if (!mvNotifPopEl) return
+  const r = anchor?.getBoundingClientRect?.()
+  const w = 340
+  const maxH = Math.min(440, window.innerHeight - 24)
+  let left = r ? r.left - 24 : 16
+  let top = r ? r.bottom + 8 : 72
+  if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12
+  if (left < 10) left = 10
+  if (top + maxH > window.innerHeight - 12) top = Math.max(12, window.innerHeight - maxH - 12)
+  mvNotifPopEl.style.left = `${Math.round(left)}px`
+  mvNotifPopEl.style.top = `${Math.round(top)}px`
+}
+
+function mvOpenNotifPopover(anchorEl, pin = false) {
+  mvClearNotifTimers()
+  if (pin) mvNotifPinned = true
+  const anchor = anchorEl || document.querySelector('#mg-top-views [data-mg-view-btn="notifications"]')
+  if (anchor) anchor.dataset.mgOn = '1'
+
+  if (!mvNotifPopEl || !mvNotifPopEl.isConnected) {
+    const pop = document.createElement('div')
+    pop.id = 'mg-notif-pop'
+    pop.setAttribute('role', 'dialog')
+    pop.setAttribute('aria-label', 'Notifications')
+
+    const head = document.createElement('div')
+    head.className = 'mg-np-head'
+
+    const hLeft = document.createElement('div')
+    hLeft.className = 'mg-np-hleft'
+    const hTitle = document.createElement('span')
+    hTitle.className = 'mg-np-htitle'
+    hTitle.textContent = 'Notifications'
+    const hCnt = document.createElement('span')
+    hCnt.className = 'mg-np-cnt'
+    hCnt.hidden = true
+    hLeft.append(hTitle, hCnt)
+
+    const hRight = document.createElement('div')
+    hRight.className = 'mg-np-hright'
+
+    const seg = document.createElement('div')
+    seg.className = 'mg-np-seg'
+    for (const [k, lbl] of [['all', 'All'], ['unread', 'Unread']]) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'mg-np-tab'
+      b.dataset.npTab = k
+      b.dataset.mgOn = mvNotifFilter === k ? '1' : '0'
+      b.textContent = lbl
+      b.onclick = e => {
+        e.stopPropagation()
+        mvNotifFilter = k
+        mvNotifPinned = true
+        mvRenderNotifPopoverBody()
+      }
+      seg.appendChild(b)
+    }
+
+    const markBtn = document.createElement('button')
+    markBtn.type = 'button'
+    markBtn.className = 'mg-np-icon mg-np-mark'
+    markBtn.title = 'Mark all read'
+    markBtn.setAttribute('aria-label', 'Mark all read')
+    markBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>'
+    markBtn.onclick = e => {
+      e.stopPropagation()
+      mvNotifPinned = true
+      void mvMarkAllNotifsRead()
+    }
+
+    const refBtn = document.createElement('button')
+    refBtn.type = 'button'
+    refBtn.className = 'mg-np-icon'
+    refBtn.title = 'Refresh'
+    refBtn.setAttribute('aria-label', 'Refresh notifications')
+    refBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>'
+    refBtn.onclick = e => {
+      e.stopPropagation()
+      mvNotifPinned = true
+      void mvFetchAllNotifications(true).then(() => mvRenderNotifPopoverBody())
+    }
+
+    hRight.append(seg, markBtn, refBtn)
+    head.append(hLeft, hRight)
+
+    const listEl = document.createElement('div')
+    listEl.className = 'mg-np-list'
+
+    const foot = document.createElement('div')
+    foot.className = 'mg-np-foot'
+    const footHint = document.createElement('span')
+    footHint.className = 'mg-np-fhint'
+    footHint.textContent = 'All bots · routines & alerts'
+    const footLink = document.createElement('button')
+    footLink.type = 'button'
+    footLink.className = 'mg-np-flink'
+    footLink.textContent = 'Routines →'
+    footLink.onclick = e => {
+      e.stopPropagation()
+      mvCloseNotifPopover()
+      mvOpenRoutines()
+    }
+    foot.append(footHint, footLink)
+
+    pop.append(head, listEl, foot)
+    pop.addEventListener('mouseenter', () => { mvClearNotifTimers() })
+    pop.addEventListener('mouseleave', () => { mvScheduleNotifClose() })
+
+    document.body.appendChild(pop)
+    mvNotifPopEl = pop
+
+    const onDown = e => {
+      const bell = document.querySelector('#mg-top-views [data-mg-view-btn="notifications"]')
+      if (pop.contains(e.target) || (bell && bell.contains(e.target))) return
+      mvCloseNotifPopover()
+    }
+    const onKey = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        mvCloseNotifPopover()
+      }
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    mvNotifOutsideCleanup = () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }
+
+  mvPositionNotifPopover(anchor)
+  mvRenderNotifPopoverBody()
+  void mvFetchAllNotifications(false).then(() => mvRenderNotifPopoverBody())
+}
+
+function mvToggleNotifPopover(pin = true) {
+  if (mvNotifPopEl && mvNotifPopEl.isConnected && mvNotifPinned) {
+    mvCloseNotifPopover()
+    return
+  }
+  mvOpenNotifPopover(null, pin)
+}
+
+// ── Option A: 2 Top Icons next to Filter (Routines + Notifications) & 4 Bottom Icons in #mf-footer ──
 function mvFindFooterHost() {
   return document.getElementById('mf-footer')
+}
+
+function mvFindFilterHost() {
+  const leftZone = document.querySelector('[data-bb-left-zone]') || document.querySelector('[data-slot="sidebar"]')
+  if (!leftZone) return null
+  for (const ic of leftZone.querySelectorAll('.codicon-list-filter')) {
+    const btn = ic.closest('button')
+    if (!btn || !btn.isConnected || btn.closest('[inert], [aria-hidden="true"]')) continue
+    const sessionsGroup = btn.closest('.group\\/section > div')
+    if (sessionsGroup) return { container: sessionsGroup, kind: 'sessions' }
+    if (btn.parentElement) return { container: btn.parentElement, kind: 'bots' }
+  }
+  return null
 }
 
 function mvActiveViewId() {
@@ -1254,11 +1833,58 @@ function syncPageBackBar() {
 
 function syncOptionBChrome() {
   mvTrackChatLocation()
+  const active = mvActiveViewId()
+
+  // 1. Top search-row icons (next to Filter): Routines + Notifications (hover/click popover)
+  const filterHost = mvFindFilterHost()
+  if (filterHost) {
+    const { container, kind } = filterHost
+    let topBar = document.getElementById('mg-top-views')
+    const notifOpen = Boolean(mvNotifPopEl && mvNotifPopEl.isConnected)
+    const topSig = `${active === 'routines' ? 1 : 0}:${notifOpen ? 1 : 0}:${mvBadgeState.unread}:${mvBadgeState.routineAlert ? 1 : 0}:${kind}`
+
+    if (!topBar || topBar.parentElement !== container) {
+      topBar?.remove()
+      topBar = document.createElement('div')
+      topBar.id = 'mg-top-views'
+      topBar.setAttribute('role', 'toolbar')
+      topBar.setAttribute('aria-label', 'Routines and notifications')
+      topBar.dataset.mgKind = kind
+      container.appendChild(topBar)
+      topBar.dataset.mgSig = ''
+    }
+
+    if (kind === 'sessions') {
+      const sb = container.closest('[data-slot="sidebar"]')
+      if (sb && sb.dataset.mgHasTopViews !== '1') sb.dataset.mgHasTopViews = '1'
+    }
+
+    if (topBar.dataset.mgSig !== topSig) {
+      topBar.dataset.mgSig = topSig
+      topBar.dataset.mgKind = kind
+      const routBtn = mvMakeMiniBtn('routines', 'Routines (⌥⇧R)', MV_ICON_ROUTINES, mvOpenRoutines, active === 'routines', 0, mvBadgeState.routineAlert)
+      const bellBtn = mvMakeMiniBtn('notifications', 'Notifications (⌥⇧N)', MV_ICON_BELL, () => mvToggleNotifPopover(true), notifOpen, mvBadgeState.unread, false)
+      bellBtn.addEventListener('mouseenter', () => {
+        if (mvNotifHoverCloseT) { window.clearTimeout(mvNotifHoverCloseT); mvNotifHoverCloseT = 0 }
+        if (mvNotifPopEl && mvNotifPopEl.isConnected) return
+        mvNotifHoverOpenT = window.setTimeout(() => {
+          mvNotifHoverOpenT = 0
+          mvOpenNotifPopover(bellBtn, false)
+        }, 140)
+      })
+      bellBtn.addEventListener('mouseleave', () => {
+        if (mvNotifHoverOpenT) { window.clearTimeout(mvNotifHoverOpenT); mvNotifHoverOpenT = 0 }
+        mvScheduleNotifClose()
+      })
+      topBar.replaceChildren(routBtn, bellBtn)
+    }
+  }
+
+  // 2. Bottom footer icons (#mf-footer): Library + Settings | Bots↔Chats + Connectors (4 icons total)
   const foot = mvFindFooterHost()
   if (foot) {
     let bar = document.getElementById('mg-views-bar')
-    const active = mvActiveViewId()
-    const sig = `${active}:${mvBadgeState.unread}:${mvBadgeState.routineAlert ? 1 : 0}`
+    const footSig = `${active === 'library' ? 1 : 0}:${active === 'settings' ? 1 : 0}`
 
     if (!bar || bar.parentElement !== foot || bar !== foot.firstElementChild) {
       bar?.remove()
@@ -1270,17 +1896,12 @@ function syncOptionBChrome() {
       bar.dataset.mgSig = ''
     }
 
-    const footW = foot.clientWidth
-    const compact = footW > 0 && footW < 224 ? '1' : '0'
-    if (bar.dataset.mgCompact !== compact) bar.dataset.mgCompact = compact
     if (foot.dataset.mgUnifiedDock !== '1') foot.dataset.mgUnifiedDock = '1'
 
-    if (bar.dataset.mgSig !== sig) {
-      bar.dataset.mgSig = sig
+    if (bar.dataset.mgSig !== footSig) {
+      bar.dataset.mgSig = footSig
       bar.replaceChildren(
         mvMakeMiniBtn('library', 'Library (⌥⇧L)', MV_ICON_LIBRARY, mvOpenLibrary, active === 'library', 0, false),
-        mvMakeMiniBtn('routines', 'Routines (⌥⇧R)', MV_ICON_ROUTINES, mvOpenRoutines, active === 'routines', 0, mvBadgeState.routineAlert),
-        mvMakeMiniBtn('notifications', 'Notifications (⌥⇧N)', MV_ICON_BELL, mvOpenNotifications, active === 'notifications', mvBadgeState.unread, false),
         mvMakeMiniBtn('settings', 'Settings (⌘,)', MV_ICON_GEAR, mvOpenSettings, active === 'settings', 0, false)
       )
     }
@@ -1317,12 +1938,12 @@ MODULES.push({
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-page-back') continue
-          if (n.id === 'mf-footer' || n.matches?.('[data-slot="workspace-page-layer"], [data-bb-left-zone], [data-slot="sidebar"]')) {
+          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-top-views' || n.id === 'mg-page-back' || n.id === 'mg-notif-pop') continue
+          if (n.id === 'mf-footer' || n.matches?.('[data-slot="workspace-page-layer"], [data-bb-left-zone], [data-slot="sidebar"], [data-slot="bots-roster"]')) {
             schedule()
             return
           }
-          if (n.childElementCount > 0 && n.querySelector?.('#mf-footer, [data-slot="workspace-page-layer"]')) {
+          if (n.childElementCount > 0 && n.querySelector?.('#mf-footer, [data-slot="workspace-page-layer"], .codicon-list-filter')) {
             schedule()
             return
           }
@@ -1450,8 +2071,11 @@ MODULES.push({
       for (const fn of cleanups) {
         try { fn() } catch {}
       }
+      mvCloseNotifPopover()
+      document.getElementById('mg-top-views')?.remove()
       document.getElementById('mg-views-bar')?.remove()
       document.getElementById('mg-page-back')?.remove()
+      document.querySelectorAll('[data-mg-has-top-views]').forEach(n => delete n.dataset.mgHasTopViews)
     }
   }
 })
