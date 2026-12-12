@@ -31,6 +31,8 @@ const MG_TP_CACHE = {
   loadedAt: 0
 }
 
+let mgTpRetryT = 0
+
 async function mgFetchTopics(force = false) {
   if (MG_TP_CACHE.loading) return MG_TP_CACHE
   if (!force && MG_TP_CACHE.loadedAt && Date.now() - MG_TP_CACHE.loadedAt < 15_000) {
@@ -46,10 +48,20 @@ async function mgFetchTopics(force = false) {
       MG_TP_CACHE.armedTopicId = String(res.pending?.topic_id || '')
       MG_TP_CACHE.available = true
       MG_TP_CACHE.loadedAt = Date.now()
+      if (mgTpRetryT) {
+        window.clearTimeout(mgTpRetryT)
+        mgTpRetryT = 0
+      }
     }
   } catch {
-    // hermes-topics backend not enabled on this gateway
+    // hermes-topics backend may still be connecting on startup; retry once quickly
     MG_TP_CACHE.available = false
+    if (!mgTpRetryT && typeof window !== 'undefined') {
+      mgTpRetryT = window.setTimeout(() => {
+        mgTpRetryT = 0
+        if (mgTopicsEnabled()) void mgFetchTopics(true).then(() => mgSyncTopicsRail())
+      }, 3000)
+    }
   } finally {
     MG_TP_CACHE.loading = false
   }
@@ -96,20 +108,23 @@ async function mgActivateTopic(topicId, forceNew = false) {
 }
 
 function mgFindTopicsAnchor() {
-  const sc = document.querySelector('[data-slot="sidebar-content"]')
-  if (sc && sc.isConnected && !sc.closest('[inert], [aria-hidden="true"]')) {
-    const firstList = sc.querySelector('[data-slot="sidebar-group"], [data-slot="bots-roster"]')
+  for (const roster of document.querySelectorAll('[data-slot="bots-roster"]')) {
+    if (!roster.isConnected || roster.closest('[inert], [aria-hidden="true"]')) continue
+    const bar = roster.querySelector('#bb-pinned-bar')
+    if (bar && bar.parentElement === roster) {
+      return { parent: roster, before: bar.nextElementSibling }
+    }
+    if (roster.parentElement) {
+      return { parent: roster.parentElement, before: roster }
+    }
+  }
+  for (const sc of document.querySelectorAll('[data-slot="sidebar-content"]')) {
+    if (!sc.isConnected || sc.closest('[inert], [aria-hidden="true"]')) continue
+    const firstList = sc.querySelector('[data-slot="sidebar-group"]')
     if (firstList && firstList.parentElement) {
       return { parent: firstList.parentElement, before: firstList }
     }
     return { parent: sc, before: sc.firstElementChild }
-  }
-  const zone = document.querySelector('[data-bb-left-zone]')
-  if (zone && zone.isConnected) {
-    const roster = zone.querySelector('[data-slot="bots-roster"]')
-    if (roster && roster.parentElement) {
-      return { parent: roster.parentElement, before: roster }
-    }
   }
   return null
 }
@@ -124,7 +139,7 @@ function mgSyncTopicsRail() {
   if (!anchor || !anchor.parent) return
 
   let rail = document.getElementById('mg-topics-rail')
-  if (!rail || rail.parentElement !== anchor.parent) {
+  if (!rail || rail.parentElement !== anchor.parent || (anchor.before && rail.nextElementSibling !== anchor.before)) {
     rail?.remove()
     rail = document.createElement('section')
     rail.id = 'mg-topics-rail'
@@ -132,7 +147,7 @@ function mgSyncTopicsRail() {
     if (anchor.before && anchor.before.parentElement === anchor.parent) {
       anchor.parent.insertBefore(rail, anchor.before)
     } else {
-      anchor.parent.prepend(rail)
+      anchor.parent.appendChild(rail)
     }
     rail.dataset.mgSig = ''
   }
@@ -277,6 +292,10 @@ MODULES.push({
 
     return () => {
       window.clearTimeout(timer)
+      if (mgTpRetryT) {
+        window.clearTimeout(mgTpRetryT)
+        mgTpRetryT = 0
+      }
       for (const fn of cleanups) { try { fn() } catch {} }
       document.getElementById('mg-topics-rail')?.remove()
     }
