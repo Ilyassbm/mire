@@ -65,3 +65,19 @@ test('mgTopicThemeFor returns theme metadata or null and mgTopicBadgeKind resolv
   assert.equal(mod.mgTopicBadgeKind({ id: 'seo', emoji: '🔍', avatar: '' }), 'emoji')
   assert.equal(mod.mgTopicBadgeKind({ id: 'seo', emoji: '', avatar: '' }), 'bubble')
 })
+
+test('mgComputeMenuPosition clamps inside viewport and flips transformOrigin near edges', () => {
+  const mod = loadTopicsHelpers()
+  assert.deepEqual(
+    { ...mod.mgComputeMenuPosition(120, 200, 220, 180, 1280, 800, 8) },
+    { left: 120, top: 200, origin: 'left top' }
+  )
+  assert.deepEqual(
+    { ...mod.mgComputeMenuPosition(1220, 760, 220, 180, 1280, 800, 8) },
+    { left: 1000, top: 580, origin: 'right bottom' }
+  )
+  assert.deepEqual(
+    { ...mod.mgComputeMenuPosition(2, 2, 220, 180, 1280, 800, 8) },
+    { left: 8, top: 8, origin: 'left top' }
+  )
+})
