@@ -52,3 +52,12 @@ test('mgActiveTopicForSession returns bound topic or fallback armed topic', () =
   assert.equal(mod.mgActiveTopicForSession('', map, 'marketing'), 'marketing')
   assert.equal(mod.mgActiveTopicForSession('sess_unknown', map, ''), '')
 })
+
+test('mgTopicThemeFor returns theme metadata or null', () => {
+  const mod = loadTopicsHelpers()
+  assert.equal(mod.mgTopicThemeFor(null), null)
+  assert.deepEqual(
+    { ...mod.mgTopicThemeFor({ id: 'seo', name: 'SEO', color: '#eab308' }) },
+    { id: 'seo', name: 'SEO', color: '#eab308' }
+  )
+})

@@ -1,6 +1,8 @@
-// ── Mire Topics Add-on (Telegram-Topics UX for single-agent domain presets) ──
+// ── Mire Topics Add-on (Telegram-Topics UX + Visual Topic Tinting & Floating Pill) ──
 // Reads topics from plugin.hermes-topics.* when enabled, renders #mg-topics-rail
-// cleanly inside the Classic sidebar, and stays 100% toggleable via Appearance -> Topics sidebar.
+// cleanly above [data-slot="bots-roster"] / [data-slot="sidebar-group"], applies
+// topic color tinting + top floating #mg-topic-pill in Topic sessions, and stays
+// 100% toggleable via Appearance -> Topics sidebar.
 
 function mgSortTopics(topics) {
   return (Array.isArray(topics) ? topics : [])
@@ -17,8 +19,17 @@ function mgActiveTopicForSession(sessionId, sessionsMap, fallbackId = '') {
   return String(fallbackId || '')
 }
 
+function mgTopicThemeFor(topic) {
+  if (!topic || !topic.id) return null
+  return {
+    id: String(topic.id),
+    name: String(topic.name || topic.id),
+    color: String(topic.color || '#8a8a92')
+  }
+}
+
 if (typeof TEST !== 'undefined') {
-  TEST.topics = { mgSortTopics, mgActiveTopicForSession }
+  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor }
 }
 
 const MG_TP_CACHE = {
@@ -32,6 +43,20 @@ const MG_TP_CACHE = {
 }
 
 let mgTpRetryT = 0
+let mgTpPillMenuEl = null
+let mgTpPillMenuCleanup = null
+
+function mgCloseTopicPillMenu() {
+  mgTpPillMenuCleanup?.()
+  mgTpPillMenuCleanup = null
+  mgTpPillMenuEl?.remove()
+  mgTpPillMenuEl = null
+  const pill = document.getElementById('mg-topic-pill')
+  if (pill) {
+    pill.dataset.mgOpen = '0'
+    pill.setAttribute('aria-expanded', 'false')
+  }
+}
 
 async function mgFetchTopics(force = false) {
   if (MG_TP_CACHE.loading) return MG_TP_CACHE
@@ -54,7 +79,6 @@ async function mgFetchTopics(force = false) {
       }
     }
   } catch {
-    // hermes-topics backend may still be connecting on startup; retry once quickly
     MG_TP_CACHE.available = false
     if (!mgTpRetryT && typeof window !== 'undefined') {
       mgTpRetryT = window.setTimeout(() => {
@@ -87,6 +111,29 @@ function mgCurrentSessionFromState() {
   return trimmed.split('/')[0]
 }
 
+async function mgRebindCurrentSession(topicId) {
+  const sid = mgCurrentSessionFromState()
+  const tid = String(topicId || '').trim()
+  if (!sid) {
+    await mgActivateTopic(tid, true)
+    return
+  }
+  try {
+    await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: sid, topic_id: tid }, 6000)
+    if (tid) {
+      MG_TP_CACHE.sessions[sid] = tid
+      MG_TP_CACHE.activeByTopic[tid] = sid
+    } else {
+      const prev = MG_TP_CACHE.sessions[sid]
+      delete MG_TP_CACHE.sessions[sid]
+      if (prev && MG_TP_CACHE.activeByTopic?.[prev] === sid) delete MG_TP_CACHE.activeByTopic[prev]
+    }
+    mgSyncTopicsRail()
+  } catch {
+    // ignore
+  }
+}
+
 async function mgActivateTopic(topicId, forceNew = false) {
   const tid = String(topicId || '').trim()
   const activeSid = !forceNew && tid ? String(MG_TP_CACHE.activeByTopic?.[tid] || '') : ''
@@ -98,7 +145,6 @@ async function mgActivateTopic(topicId, forceNew = false) {
       mgSyncTopicsRail()
       return
     } catch {
-      // Stale session id — fall through to create a fresh session for this topic
       if (MG_TP_CACHE.activeByTopic) delete MG_TP_CACHE.activeByTopic[tid]
     }
   }
@@ -146,8 +192,6 @@ async function mgActivateTopic(topicId, forceNew = false) {
 }
 
 function mgFindTopicsAnchor() {
-  // Never insert inside React's [data-slot="bots-roster"] (reconciliation pushes unknown nodes to the end).
-  // Mount right BEFORE [data-slot="bots-roster"] as a stable sibling in the parent flex/scroll column.
   for (const roster of document.querySelectorAll('[data-slot="bots-roster"]')) {
     if (!roster.isConnected || roster.closest('[inert], [aria-hidden="true"]')) continue
     if (roster.parentElement) {
@@ -165,11 +209,172 @@ function mgFindTopicsAnchor() {
   return null
 }
 
+function mgFindThreadPillHost() {
+  const bbPill = document.getElementById('bb-pill')
+  if (bbPill && bbPill.isConnected && bbPill.parentElement && !bbPill.closest('[inert], [aria-hidden="true"]')) {
+    return bbPill.parentElement
+  }
+  for (const thread of document.querySelectorAll('[data-slot="thread"]')) {
+    if (!thread.isConnected || thread.closest('[inert], [aria-hidden="true"]')) continue
+    thread.setAttribute('data-mg-topic-host', '')
+    return thread
+  }
+  return null
+}
+
+function mgOpenTopicPillMenu(pill, currentId) {
+  if (mgTpPillMenuEl && mgTpPillMenuEl.isConnected) {
+    mgCloseTopicPillMenu()
+    return
+  }
+
+  const menu = document.createElement('div')
+  menu.id = 'mg-topic-pill-menu'
+  menu.setAttribute('role', 'menu')
+
+  const head = document.createElement('div')
+  head.className = 'mg-tpm-head'
+  head.textContent = 'Switch topic for this chat'
+  menu.appendChild(head)
+
+  const addOpt = (id, name, color) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'mg-tpm-opt'
+    b.dataset.mgCur = currentId === id ? '1' : '0'
+    const dot = document.createElement('span')
+    dot.className = 'mg-tp-dot'
+    dot.style.background = color || '#8a8a92'
+    const tx = document.createElement('span')
+    tx.style.flex = '1'
+    tx.textContent = name
+    b.append(dot, tx)
+    b.onclick = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      mgCloseTopicPillMenu()
+      void mgRebindCurrentSession(id)
+    }
+    menu.appendChild(b)
+  }
+
+  addOpt('', 'Général (default)', '#e4e4e7')
+  for (const t of MG_TP_CACHE.topics) {
+    addOpt(t.id, t.name, t.color)
+  }
+
+  const sep = document.createElement('div')
+  sep.className = 'mg-tpm-sep'
+  menu.appendChild(sep)
+
+  const mgr = document.createElement('button')
+  mgr.type = 'button'
+  mgr.className = 'mg-tpm-opt'
+  mgr.textContent = 'Manage Topics…'
+  mgr.onclick = e => {
+    e.preventDefault()
+    e.stopPropagation()
+    mgCloseTopicPillMenu()
+    window.dispatchEvent(new CustomEvent('hermes-topics:open'))
+  }
+  menu.appendChild(mgr)
+
+  document.body.appendChild(menu)
+  mgTpPillMenuEl = menu
+  pill.dataset.mgOpen = '1'
+  pill.setAttribute('aria-expanded', 'true')
+
+  const pr = pill.getBoundingClientRect()
+  const mw = menu.offsetWidth || 200
+  const left = Math.max(10, Math.min(window.innerWidth - mw - 10, pr.left + pr.width / 2 - mw / 2))
+  menu.style.left = `${Math.round(left)}px`
+  menu.style.top = `${Math.round(pr.bottom + 6)}px`
+
+  const onOutside = e => {
+    if (!(e.target instanceof Element)) return
+    if (menu.contains(e.target) || pill.contains(e.target)) return
+    mgCloseTopicPillMenu()
+  }
+  const onEsc = e => {
+    if (e.key === 'Escape') mgCloseTopicPillMenu()
+  }
+  const tid = window.setTimeout(() => {
+    document.addEventListener('pointerdown', onOutside, true)
+    document.addEventListener('keydown', onEsc, true)
+  }, 0)
+
+  mgTpPillMenuCleanup = () => {
+    window.clearTimeout(tid)
+    document.removeEventListener('pointerdown', onOutside, true)
+    document.removeEventListener('keydown', onEsc, true)
+  }
+}
+
+function mgSyncTopicVisuals(activeTid) {
+  const root = document.documentElement
+  const topicObj = activeTid ? MG_TP_CACHE.topics.find(t => t.id === activeTid) : null
+  const theme = mgTopicsEnabled() ? mgTopicThemeFor(topicObj) : null
+
+  if (!theme) {
+    delete root.dataset.mgActiveTopic
+    root.style.removeProperty('--mg-topic-color')
+    mgCloseTopicPillMenu()
+    document.getElementById('mg-topic-pill')?.remove()
+    return
+  }
+
+  if (root.dataset.mgActiveTopic !== theme.id) {
+    root.dataset.mgActiveTopic = theme.id
+  }
+  root.style.setProperty('--mg-topic-color', theme.color)
+
+  const hostEl = mgFindThreadPillHost()
+  if (!hostEl) return
+
+  let pill = document.getElementById('mg-topic-pill')
+  if (!pill || pill.parentElement !== hostEl) {
+    pill?.remove()
+    pill = document.createElement('button')
+    pill.id = 'mg-topic-pill'
+    pill.type = 'button'
+    pill.setAttribute('aria-haspopup', 'menu')
+    pill.setAttribute('aria-expanded', 'false')
+    pill.onclick = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      const cur = document.documentElement.dataset.mgActiveTopic || ''
+      mgOpenTopicPillMenu(pill, cur)
+    }
+    hostEl.appendChild(pill)
+    pill.dataset.mgSig = ''
+  }
+
+  const sig = `${theme.id}:${theme.name}:${theme.color}`
+  if (pill.dataset.mgSig !== sig) {
+    pill.dataset.mgSig = sig
+    const dot = document.createElement('span')
+    dot.className = 'mg-tp-pill-dot'
+    const name = document.createElement('span')
+    name.className = 'mg-tp-pill-name'
+    name.textContent = theme.name
+    const chev = document.createElement('span')
+    chev.className = 'mg-tp-pill-chev'
+    chev.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><path d="m6 9 6 6 6-6"/></svg>'
+    pill.replaceChildren(dot, name, chev)
+  }
+}
+
 function mgSyncTopicsRail() {
   if (!mgTopicsEnabled() || !MG_TP_CACHE.available || !MG_TP_CACHE.topics.length) {
     document.getElementById('mg-topics-rail')?.remove()
+    mgSyncTopicVisuals('')
     return
   }
+
+  const curSid = mgCurrentSessionFromState()
+  const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
+  mgSyncTopicVisuals(activeTid)
 
   const anchor = mgFindTopicsAnchor()
   if (!anchor || !anchor.parent) return
@@ -189,8 +394,6 @@ function mgSyncTopicsRail() {
     rail.dataset.mgSig = ''
   }
 
-  const curSid = mgCurrentSessionFromState()
-  const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
   const sig = `${activeTid}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}`).join(',')}`
   if (rail.dataset.mgSig === sig) return
   rail.dataset.mgSig = sig
@@ -305,12 +508,12 @@ MODULES.push({
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-topics-rail') continue
-          if (n.matches?.('[data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"]')) {
+          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-topic-pill' || n.id === 'mg-topic-pill-menu') continue
+          if (n.id === 'bb-pill' || n.matches?.('[data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="thread"]')) {
             schedule()
             return
           }
-          if (n.childElementCount > 0 && n.querySelector?.('[data-slot="sidebar-content"], [data-slot="bots-roster"]')) {
+          if (n.childElementCount > 0 && n.querySelector?.('[data-slot="sidebar-content"], [data-slot="bots-roster"], #bb-pill')) {
             schedule()
             return
           }
@@ -334,7 +537,11 @@ MODULES.push({
         mgTpRetryT = 0
       }
       for (const fn of cleanups) { try { fn() } catch {} }
+      mgCloseTopicPillMenu()
+      delete document.documentElement.dataset.mgActiveTopic
+      document.documentElement.style.removeProperty('--mg-topic-color')
       document.getElementById('mg-topics-rail')?.remove()
+      document.getElementById('mg-topic-pill')?.remove()
     }
   }
 })

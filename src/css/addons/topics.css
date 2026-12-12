@@ -1,9 +1,12 @@
 /* ─────────────────────────────────────────────────────────────
-   Mire Add-on: Domain Topics Rail (#mg-topics-rail)
-   Telegram-Topics UX above sidebar lists (activatable in Appearance)
+   Mire Add-on: Domain Topics Rail (#mg-topics-rail),
+   Topic Visual Tinting (html[data-mg-active-topic]),
+   and Floating Top Topic Pill (#mg-topic-pill)
    ───────────────────────────────────────────────────────────── */
 
-html[data-mg-topics="off"] #mg-topics-rail {
+html[data-mg-topics="off"] #mg-topics-rail,
+html[data-mg-topics="off"] #mg-topic-pill,
+html[data-mg-topics="off"] #mg-topic-pill-menu {
   display: none !important;
 }
 
@@ -132,4 +135,155 @@ html[data-mg-topics="off"] #mg-topics-rail {
 .mg-tp-new:hover {
   background: var(--mg-active);
   color: var(--mg-text);
+}
+
+/* ── Active Topic Message & Chrome Tinting (overrides bot-accent while in a Topic) ── */
+html[data-mg-topics="on"][data-mg-active-topic] #bb-pill {
+  display: none !important;
+}
+
+html[data-mg-topics="on"][data-mg-active-topic] [data-role="user"] {
+  --dt-user-bubble: color-mix(in srgb, var(--mg-topic-color, var(--mg-raised-2)) 22%, var(--mg-raised-2));
+}
+
+html[data-mg-topics="on"][data-mg-active-topic] [data-role="user"] .composer-human-message {
+  background-color: color-mix(in srgb, var(--mg-topic-color, var(--mg-raised-2)) 20%, var(--mg-raised-2)) !important;
+  color: var(--mg-text) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mg-topic-color, var(--mg-hairline-strong)) 42%, var(--mg-hairline-strong)) !important;
+}
+
+html[data-mg-topics="on"][data-mg-active-topic] [data-role="user"] .composer-human-message code {
+  background-color: color-mix(in srgb, var(--mg-topic-color, var(--mg-text)) 18%, transparent) !important;
+}
+
+html[data-mg-topics="on"][data-mg-active-topic] #mf-live .mf-inf-run {
+  stroke: var(--mg-topic-color, var(--mg-text)) !important;
+}
+
+html[data-mg-topics="on"][data-mg-active-topic] :is([data-slot="aui_turn-activity"][data-state="active"], [data-slot="aui_response-loading"]) > .dither {
+  background: var(--mg-topic-color, var(--mg-text)) !important;
+}
+
+/* ── Floating Top Topic Pill (replaces profile name pill in Topic chats) ── */
+[data-slot="thread"][data-mg-topic-host] {
+  position: relative;
+}
+
+#mg-topic-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 36;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 11px;
+  border-radius: 9999px;
+  background: var(--mg-raised);
+  border: 1px solid color-mix(in srgb, var(--mg-topic-color, var(--mg-hairline-strong)) 46%, var(--mg-hairline-strong));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .24);
+  font-family: var(--mg-font);
+  font-size: var(--mg-fs-ui);
+  font-weight: 500;
+  color: var(--mg-text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), border-color var(--mg-dur-1) var(--mg-ease-out), transform var(--mg-dur-1) var(--mg-ease-out);
+}
+
+#mg-topic-pill:hover,
+#mg-topic-pill[data-mg-open="1"] {
+  background: var(--mg-raised-2);
+  border-color: color-mix(in srgb, var(--mg-topic-color, var(--mg-hairline-bold)) 70%, var(--mg-hairline-bold));
+}
+
+#mg-topic-pill:active {
+  transform: translateX(-50%) scale(var(--mg-press-scale));
+}
+
+.mg-tp-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--mg-topic-color, #8a8a92);
+  flex: none;
+}
+
+.mg-tp-pill-name {
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+.mg-tp-pill-chev {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--mg-text-3);
+  transition: transform var(--mg-dur-1) var(--mg-ease-out);
+}
+
+#mg-topic-pill[data-mg-open="1"] .mg-tp-pill-chev {
+  transform: rotate(180deg);
+  color: var(--mg-text);
+}
+
+#mg-topic-pill-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 190px;
+  max-width: 240px;
+  padding: 5px;
+  border-radius: var(--mg-r-card);
+  background: var(--mg-raised);
+  border: 1px solid var(--mg-hairline-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .42);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mg-tpm-head {
+  padding: 4px 8px 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mg-text-3);
+}
+
+.mg-tpm-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--mg-r-button);
+  background: transparent;
+  color: var(--mg-text-2);
+  font-family: var(--mg-font);
+  font-size: var(--mg-fs-ui);
+  font-weight: 450;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mg-tpm-opt:hover,
+.mg-tpm-opt:focus-visible {
+  background: var(--mg-hover);
+  color: var(--mg-text);
+  outline: none;
+}
+
+.mg-tpm-opt[data-mg-cur="1"] {
+  color: var(--mg-text);
+  font-weight: 600;
+  background: var(--mg-active);
+}
+
+.mg-tpm-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--mg-hairline);
 }
