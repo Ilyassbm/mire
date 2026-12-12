@@ -29,7 +29,7 @@ try {
     fs.cpSync(path.join(root, entry), path.join(stage, entry), { recursive: true })
   }
 
-  fs.writeFileSync(path.join(stage, 'config.local.json'), `${JSON.stringify({ addons: ['bots', 'owner-rows'] })}\n`)
+  fs.writeFileSync(path.join(stage, 'config.local.json'), `${JSON.stringify({ addons: ['bots', 'owner-rows', 'topics'] })}\n`)
   execFileSync(process.execPath, ['build.mjs'], { cwd: stage, stdio: 'inherit' })
 
   // Remove legacy monograph plugin folder if migrating to Mire so Hermes never loads duplicates.

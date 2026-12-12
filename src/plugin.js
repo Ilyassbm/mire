@@ -79,6 +79,7 @@ function applyConfig(current) {
   root.dataset.mgDensity = current.density === 'compact' ? 'compact' : 'comfortable'
   root.dataset.mgChat = current.chatStyle === 'editorial' ? 'editorial' : 'bubbles'
   root.dataset.mgBotAccent = current.botAccent === 'off' ? 'off' : 'on'
+  root.dataset.mgTopics = current.topicsBar === 'off' ? 'off' : 'on'
   root.dataset.mgMeasure = current.measure === 'narrow' || current.measure === 'wide' ? current.measure : 'normal'
   root.dataset.mgTheme = current.theme === 'light' || current.theme === 'system' ? current.theme : 'dark'
 }

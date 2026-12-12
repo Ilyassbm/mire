@@ -1485,12 +1485,21 @@ const MV_ICON_HELP =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
 const MV_ICON_REFLEX =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+const MV_ICON_TOPICS =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>'
 
 function mvOpenReflex() {
   if (mvRoutePageLabel()) {
     mvReturnToChats()
   }
   window.dispatchEvent(new CustomEvent('hermes-reflex:open'))
+}
+
+function mvOpenTopics() {
+  if (mvRoutePageLabel()) {
+    mvReturnToChats()
+  }
+  window.dispatchEvent(new CustomEvent('hermes-topics:open'))
 }
 
 // ── Account Pill Upward Popover Menu with Submenus (#mg-acct-menu) ──────────
@@ -1550,6 +1559,7 @@ function mvBuildAppearanceSubmenu() {
     const thinking = cfg.thinking === 'line' ? 'line' : 'live'
     const toolsOn = cfg.tools !== 'hidden'
     const accentOn = cfg.botAccent !== 'off'
+    const topicsOn = cfg.topicsBar !== 'off'
     const motionOn = cfg.motion !== 'off'
 
     panel.replaceChildren()
@@ -1613,6 +1623,7 @@ function mvBuildAppearanceSubmenu() {
 
     addSwitch('Show tool calls', toolsOn, v => mvApplyConfig({ tools: v ? 'shown' : 'hidden' }))
     addSwitch('Bot colour accent', accentOn, v => mvApplyConfig({ botAccent: v ? 'on' : 'off' }))
+    addSwitch('Topics sidebar', topicsOn, v => mvApplyConfig({ topicsBar: v ? 'on' : 'off' }))
     addSwitch('Animations', motionOn, v => mvApplyConfig({ motion: v ? 'on' : 'off' }))
 
     const sep2 = document.createElement('div')
@@ -1709,6 +1720,7 @@ function mvOpenAcctMenu(pillEl) {
   const wsSub = document.createElement('div')
   wsSub.className = 'mg-am-sub'
   wsSub.append(
+    mvMakeMenuBtn('Topics', { icon: MV_ICON_TOPICS, onClick: () => { mvCloseAcctMenu(); mvOpenTopics() } }),
     mvMakeMenuBtn('Reflex', { icon: MV_ICON_REFLEX, kbd: '⌥⇧X', onClick: () => { mvCloseAcctMenu(); mvOpenReflex() } }),
     mvMakeMenuBtn('Library', { icon: MV_ICON_LIBRARY, kbd: '⌥⇧L', onClick: () => { mvCloseAcctMenu(); mvOpenLibrary() } }),
     mvMakeMenuBtn('Connectors & Skills', { icon: MV_ICON_WORKSPACE, onClick: () => { mvCloseAcctMenu(); mvNavigatePage('/capabilities?tab=connectors') } }),
@@ -2391,7 +2403,7 @@ MODULES.push({
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-top-views' || n.id === 'mg-page-back' || n.id === 'mg-notif-pop' || n.id === 'mg-acct-pill' || n.id === 'mg-acct-menu') continue
+          if (n.nodeType !== 1 || n.id === 'mg-views-bar' || n.id === 'mg-top-views' || n.id === 'mg-page-back' || n.id === 'mg-notif-pop' || n.id === 'mg-acct-pill' || n.id === 'mg-acct-menu' || n.id === 'mg-topics-rail') continue
           if (n.id === 'mf-footer' || n.matches?.('[data-slot="workspace-page-layer"], [data-bb-left-zone], [data-slot="sidebar"], [data-slot="bots-roster"]')) {
             schedule()
             return

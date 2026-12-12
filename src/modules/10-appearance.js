@@ -26,7 +26,8 @@ const apDefaults = () => ({
   name: typeof DEFAULTS.name === 'string' ? DEFAULTS.name : '',
   theme: DEFAULTS.theme === 'light' || DEFAULTS.theme === 'system' ? DEFAULTS.theme : 'dark',
   thinking: DEFAULTS.thinking === 'line' ? 'line' : 'live',
-  tools: DEFAULTS.tools === 'hidden' ? 'hidden' : 'shown'
+  tools: DEFAULTS.tools === 'hidden' ? 'hidden' : 'shown',
+  topicsBar: DEFAULTS.topicsBar === 'off' ? 'off' : 'on'
 })
 
 // One line of plain text: no control characters (they would also break the
@@ -40,6 +41,7 @@ const apMotion = current => (current.motion === 'off' ? 'off' : 'on')
 const apDensity = current => (current.density === 'compact' ? 'compact' : 'comfortable')
 const apChatStyle = current => (current.chatStyle === 'editorial' ? 'editorial' : 'bubbles')
 const apBotAccent = current => (current.botAccent === 'off' ? 'off' : 'on')
+const apTopicsBar = current => (current.topicsBar === 'off' ? 'off' : 'on')
 const apMeasure = current => (current.measure === 'narrow' || current.measure === 'wide' ? current.measure : 'normal')
 const apTheme = current => (current.theme === 'light' || current.theme === 'system' ? current.theme : 'dark')
 const apPicture = current => (typeof current.avatar === 'string' && AP_PICTURE_URI.test(current.avatar) ? current.avatar : '')
@@ -483,6 +485,13 @@ function AppearancePage() {
             id: 'monograph-bot-accent',
             label: 'Bot colour accent',
             onChange: on => setConfig({ botAccent: on ? 'on' : 'off' })
+          }),
+          jsx(ApToggle, {
+            checked: apTopicsBar(current) === 'on',
+            description: 'Shows domain topic presets (Général, Content, SEO, Dev, Marketing, Ops) in the sidebar above chats.',
+            id: 'monograph-topics-bar',
+            label: 'Topics sidebar',
+            onChange: on => setConfig({ topicsBar: on ? 'on' : 'off' })
           })
         ]
       }),
@@ -567,6 +576,16 @@ MODULES.push({
         keywords: ['mire', 'monograph', 'bot', 'accent', 'color', 'colour', 'tint', 'bubble'],
         label: 'Toggle bot colour accent',
         run: () => setConfig({ botAccent: apBotAccent(getConfig()) === 'on' ? 'off' : 'on' })
+      })
+
+      add({
+        detail: () => apTopicsBar(getConfig()),
+        detailVariant: 'state',
+        id: 'monograph-toggle-topics-bar',
+        keepOpen: true,
+        keywords: ['mire', 'monograph', 'topics', 'sidebar', 'domain', 'presets'],
+        label: 'Toggle Topics sidebar',
+        run: () => setConfig({ topicsBar: apTopicsBar(getConfig()) === 'on' ? 'off' : 'on' })
       })
 
       add({

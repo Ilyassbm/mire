@@ -1,0 +1,135 @@
+/* ─────────────────────────────────────────────────────────────
+   Mire Add-on: Domain Topics Rail (#mg-topics-rail)
+   Telegram-Topics UX above sidebar lists (activatable in Appearance)
+   ───────────────────────────────────────────────────────────── */
+
+html[data-mg-topics="off"] #mg-topics-rail {
+  display: none !important;
+}
+
+#mg-topics-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 8px 8px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--mg-hairline);
+  background: var(--mg-well);
+}
+
+.mg-tp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mg-text-3);
+}
+
+.mg-tp-edit {
+  border: 0;
+  background: transparent;
+  color: var(--mg-text-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.mg-tp-edit:hover {
+  background: var(--mg-active);
+  color: var(--mg-text);
+}
+
+.mg-tp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mg-tp-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--mg-r-button);
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out);
+}
+
+.mg-tp-row[data-mg-on="1"] {
+  background: var(--mg-active);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mg-tp-row:hover {
+    background: var(--mg-hover);
+  }
+}
+
+.mg-tp-main {
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--mg-text-2);
+  font-family: var(--mg-font);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.mg-tp-row[data-mg-on="1"] .mg-tp-main,
+.mg-tp-row:hover .mg-tp-main {
+  color: var(--mg-text);
+}
+
+.mg-tp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex: none;
+}
+
+.mg-tp-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-tp-new {
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mg-text-3);
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  cursor: pointer;
+  flex: none;
+}
+
+.mg-tp-row:hover .mg-tp-new,
+.mg-tp-row:focus-within .mg-tp-new {
+  opacity: 1;
+}
+
+.mg-tp-new:hover {
+  background: var(--mg-active);
+  color: var(--mg-text);
+}
