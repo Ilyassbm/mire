@@ -53,11 +53,15 @@ test('mgActiveTopicForSession returns bound topic or fallback armed topic', () =
   assert.equal(mod.mgActiveTopicForSession('sess_unknown', map, ''), '')
 })
 
-test('mgTopicThemeFor returns theme metadata or null', () => {
+test('mgTopicThemeFor returns theme metadata or null and mgTopicBadgeKind resolves priority', () => {
   const mod = loadTopicsHelpers()
   assert.equal(mod.mgTopicThemeFor(null), null)
   assert.deepEqual(
-    { ...mod.mgTopicThemeFor({ id: 'seo', name: 'SEO', color: '#eab308' }) },
-    { id: 'seo', name: 'SEO', color: '#eab308' }
+    { ...mod.mgTopicThemeFor({ id: 'seo', name: 'SEO', color: '#eab308', emoji: '🔍', avatar: '' }) },
+    { id: 'seo', name: 'SEO', color: '#eab308', emoji: '🔍', avatar: '' }
   )
+  assert.equal(mod.mgTopicBadgeKind(null), 'hash')
+  assert.equal(mod.mgTopicBadgeKind({ id: 'seo', emoji: '🔍', avatar: 'data:image/png;base64,AA==' }), 'avatar')
+  assert.equal(mod.mgTopicBadgeKind({ id: 'seo', emoji: '🔍', avatar: '' }), 'emoji')
+  assert.equal(mod.mgTopicBadgeKind({ id: 'seo', emoji: '', avatar: '' }), 'bubble')
 })

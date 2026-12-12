@@ -1,8 +1,11 @@
-// ── Mire Topics Add-on (Telegram-Topics UX + Visual Topic Tinting & Floating Pill) ──
-// Reads topics from plugin.hermes-topics.* when enabled, renders #mg-topics-rail
-// cleanly above [data-slot="bots-roster"] / [data-slot="sidebar-group"], applies
-// topic color tinting + top floating #mg-topic-pill in Topic sessions, and stays
-// 100% toggleable via Appearance -> Topics sidebar.
+// ── Mire Topics Add-on (Telegram-Topics UX: Rail + Horizontal Bar, Badges, Tinting & Floating Pill) ──
+// Reads topics from plugin.hermes-topics.* when enabled, supports photo/emoji/colored-bubble badges,
+// instant toggle between Sidebar Rail ('rail') and Top Horizontal Bar ('bar'), topic color tinting,
+// and stays 100% toggleable via Appearance -> Topics sidebar.
+
+const MG_TP_LAYOUT_KEY = 'mire.topics.layout'
+const MG_ICON_LAYOUT =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>'
 
 function mgSortTopics(topics) {
   return (Array.isArray(topics) ? topics : [])
@@ -24,12 +27,21 @@ function mgTopicThemeFor(topic) {
   return {
     id: String(topic.id),
     name: String(topic.name || topic.id),
-    color: String(topic.color || '#8a8a92')
+    color: String(topic.color || '#8a8a92'),
+    emoji: String(topic.emoji || ''),
+    avatar: String(topic.avatar || '')
   }
 }
 
+function mgTopicBadgeKind(topic) {
+  if (!topic || !topic.id) return 'hash'
+  if (typeof topic.avatar === 'string' && topic.avatar.startsWith('data:image/')) return 'avatar'
+  if (typeof topic.emoji === 'string' && topic.emoji.trim()) return 'emoji'
+  return 'bubble'
+}
+
 if (typeof TEST !== 'undefined') {
-  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor }
+  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor, mgTopicBadgeKind }
 }
 
 const MG_TP_CACHE = {
@@ -45,6 +57,54 @@ const MG_TP_CACHE = {
 let mgTpRetryT = 0
 let mgTpPillMenuEl = null
 let mgTpPillMenuCleanup = null
+
+function mgTopicsLayout() {
+  try {
+    return window.localStorage?.getItem(MG_TP_LAYOUT_KEY) === 'bar' ? 'bar' : 'rail'
+  } catch {
+    return 'rail'
+  }
+}
+
+function mgToggleTopicsLayout() {
+  const next = mgTopicsLayout() === 'bar' ? 'rail' : 'bar'
+  try {
+    window.localStorage?.setItem(MG_TP_LAYOUT_KEY, next)
+  } catch {}
+  mgSyncTopicsRail()
+}
+
+function mgRenderTopicBadgeEl(topic) {
+  const wrap = document.createElement('span')
+  const kind = mgTopicBadgeKind(topic)
+  if (kind === 'hash') {
+    wrap.className = 'mg-tp-ic mg-tp-ic-hash'
+    wrap.textContent = '#'
+    return wrap
+  }
+  if (kind === 'avatar') {
+    wrap.className = 'mg-tp-ic'
+    const img = document.createElement('img')
+    img.className = 'mg-tp-ic-img'
+    img.src = topic.avatar
+    img.alt = ''
+    img.draggable = false
+    wrap.appendChild(img)
+    return wrap
+  }
+  if (kind === 'emoji') {
+    wrap.className = 'mg-tp-ic'
+    wrap.textContent = topic.emoji
+    return wrap
+  }
+  wrap.className = 'mg-tp-ic'
+  const b = document.createElement('span')
+  b.className = 'mg-tp-ic-bubble'
+  b.style.background = topic.color || '#8a8a92'
+  b.textContent = String(topic.name || topic.id || 't').trim().slice(0, 1).toLowerCase()
+  wrap.appendChild(b)
+  return wrap
+}
 
 function mgCloseTopicPillMenu() {
   mgTpPillMenuCleanup?.()
@@ -237,18 +297,17 @@ function mgOpenTopicPillMenu(pill, currentId) {
   head.textContent = 'Switch topic for this chat'
   menu.appendChild(head)
 
-  const addOpt = (id, name, color) => {
+  const addOpt = (topicObj, name) => {
+    const id = topicObj?.id || ''
     const b = document.createElement('button')
     b.type = 'button'
     b.className = 'mg-tpm-opt'
     b.dataset.mgCur = currentId === id ? '1' : '0'
-    const dot = document.createElement('span')
-    dot.className = 'mg-tp-dot'
-    dot.style.background = color || '#8a8a92'
+    const ic = mgRenderTopicBadgeEl(topicObj)
     const tx = document.createElement('span')
     tx.style.flex = '1'
     tx.textContent = name
-    b.append(dot, tx)
+    b.append(ic, tx)
     b.onclick = e => {
       e.preventDefault()
       e.stopPropagation()
@@ -258,9 +317,9 @@ function mgOpenTopicPillMenu(pill, currentId) {
     menu.appendChild(b)
   }
 
-  addOpt('', 'Général (default)', '#e4e4e7')
+  addOpt(null, 'Général (default)')
   for (const t of MG_TP_CACHE.topics) {
-    addOpt(t.id, t.name, t.color)
+    addOpt(t, t.name)
   }
 
   const sep = document.createElement('div')
@@ -270,7 +329,7 @@ function mgOpenTopicPillMenu(pill, currentId) {
   const mgr = document.createElement('button')
   mgr.type = 'button'
   mgr.className = 'mg-tpm-opt'
-  mgr.textContent = 'Manage Topics…'
+  mgr.textContent = 'Customize / Manage Topics…'
   mgr.onclick = e => {
     e.preventDefault()
     e.stopPropagation()
@@ -285,7 +344,7 @@ function mgOpenTopicPillMenu(pill, currentId) {
   pill.setAttribute('aria-expanded', 'true')
 
   const pr = pill.getBoundingClientRect()
-  const mw = menu.offsetWidth || 200
+  const mw = menu.offsetWidth || 205
   const left = Math.max(10, Math.min(window.innerWidth - mw - 10, pr.left + pr.width / 2 - mw / 2))
   menu.style.left = `${Math.round(left)}px`
   menu.style.top = `${Math.round(pr.bottom + 6)}px`
@@ -349,11 +408,10 @@ function mgSyncTopicVisuals(activeTid) {
     pill.dataset.mgSig = ''
   }
 
-  const sig = `${theme.id}:${theme.name}:${theme.color}`
+  const sig = `${theme.id}:${theme.name}:${theme.color}:${theme.emoji}:${theme.avatar.slice(-16)}`
   if (pill.dataset.mgSig !== sig) {
     pill.dataset.mgSig = sig
-    const dot = document.createElement('span')
-    dot.className = 'mg-tp-pill-dot'
+    const ic = mgRenderTopicBadgeEl(theme)
     const name = document.createElement('span')
     name.className = 'mg-tp-pill-name'
     name.textContent = theme.name
@@ -361,13 +419,80 @@ function mgSyncTopicVisuals(activeTid) {
     chev.className = 'mg-tp-pill-chev'
     chev.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><path d="m6 9 6 6 6-6"/></svg>'
-    pill.replaceChildren(dot, name, chev)
+    pill.replaceChildren(ic, name, chev)
   }
+}
+
+function mgRenderTopBar(activeTid) {
+  document.getElementById('mg-topics-rail')?.remove()
+  const hostEl = mgFindThreadPillHost()
+  if (!hostEl) return
+  let bar = document.getElementById('mg-topics-bar')
+  if (!bar || bar.parentElement !== hostEl) {
+    bar?.remove()
+    bar = document.createElement('nav')
+    bar.id = 'mg-topics-bar'
+    bar.setAttribute('aria-label', 'Topics bar')
+    hostEl.prepend(bar)
+    bar.dataset.mgSig = ''
+  }
+
+  const sig = `bar|${activeTid}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}:${t.emoji}:${t.avatar?.slice(-12) || ''}`).join(',')}`
+  if (bar.dataset.mgSig === sig) return
+  bar.dataset.mgSig = sig
+
+  const items = []
+  const lbtn = document.createElement('button')
+  lbtn.type = 'button'
+  lbtn.className = 'mg-tp-lbtn'
+  lbtn.title = 'Switch to vertical sidebar list'
+  lbtn.innerHTML = MG_ICON_LAYOUT
+  lbtn.onclick = e => {
+    e.preventDefault()
+    e.stopPropagation()
+    mgToggleTopicsLayout()
+  }
+  items.push(lbtn)
+
+  const addTab = (topicObj, label) => {
+    const id = topicObj?.id || ''
+    const tab = document.createElement('button')
+    tab.type = 'button'
+    tab.className = 'mg-tpb-tab'
+    tab.dataset.mgOn = activeTid === id ? '1' : '0'
+    tab.append(mgRenderTopicBadgeEl(topicObj))
+    const tx = document.createElement('span')
+    tx.textContent = label
+    tab.appendChild(tx)
+    tab.onclick = e => {
+      e.preventDefault()
+      e.stopPropagation()
+      void mgActivateTopic(id, false)
+    }
+    items.push(tab)
+  }
+
+  addTab(null, 'Général')
+  for (const t of MG_TP_CACHE.topics) addTab(t, t.name)
+
+  const manage = document.createElement('button')
+  manage.type = 'button'
+  manage.className = 'mg-tp-edit'
+  manage.textContent = 'Manage'
+  manage.onclick = e => {
+    e.preventDefault()
+    e.stopPropagation()
+    window.dispatchEvent(new CustomEvent('hermes-topics:open'))
+  }
+  items.push(manage)
+
+  bar.replaceChildren(...items)
 }
 
 function mgSyncTopicsRail() {
   if (!mgTopicsEnabled() || !MG_TP_CACHE.available || !MG_TP_CACHE.topics.length) {
     document.getElementById('mg-topics-rail')?.remove()
+    document.getElementById('mg-topics-bar')?.remove()
     mgSyncTopicVisuals('')
     return
   }
@@ -376,6 +501,12 @@ function mgSyncTopicsRail() {
   const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
   mgSyncTopicVisuals(activeTid)
 
+  if (mgTopicsLayout() === 'bar') {
+    mgRenderTopBar(activeTid)
+    return
+  }
+
+  document.getElementById('mg-topics-bar')?.remove()
   const anchor = mgFindTopicsAnchor()
   if (!anchor || !anchor.parent) return
 
@@ -394,7 +525,7 @@ function mgSyncTopicsRail() {
     rail.dataset.mgSig = ''
   }
 
-  const sig = `${activeTid}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}`).join(',')}`
+  const sig = `rail|${activeTid}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}:${t.emoji}:${t.avatar?.slice(-12) || ''}`).join(',')}`
   if (rail.dataset.mgSig === sig) return
   rail.dataset.mgSig = sig
 
@@ -402,6 +533,19 @@ function mgSyncTopicsRail() {
   head.className = 'mg-tp-head'
   const title = document.createElement('span')
   title.textContent = 'Topics'
+
+  const hacts = document.createElement('div')
+  hacts.className = 'mg-tp-hacts'
+  const lbtn = document.createElement('button')
+  lbtn.type = 'button'
+  lbtn.className = 'mg-tp-lbtn'
+  lbtn.title = 'Switch to top horizontal bar'
+  lbtn.innerHTML = MG_ICON_LAYOUT
+  lbtn.onclick = e => {
+    e.preventDefault()
+    e.stopPropagation()
+    mgToggleTopicsLayout()
+  }
   const edit = document.createElement('button')
   edit.type = 'button'
   edit.className = 'mg-tp-edit'
@@ -411,12 +555,14 @@ function mgSyncTopicsRail() {
     e.stopPropagation()
     window.dispatchEvent(new CustomEvent('hermes-topics:open'))
   }
-  head.append(title, edit)
+  hacts.append(lbtn, edit)
+  head.append(title, hacts)
 
   const list = document.createElement('div')
   list.className = 'mg-tp-list'
 
-  const addRow = (id, name, color) => {
+  const addRow = (topicObj, name) => {
+    const id = topicObj?.id || ''
     const row = document.createElement('div')
     row.className = 'mg-tp-row'
     row.dataset.mgOn = activeTid === id ? '1' : '0'
@@ -424,13 +570,11 @@ function mgSyncTopicsRail() {
     const main = document.createElement('button')
     main.type = 'button'
     main.className = 'mg-tp-main'
-    const dot = document.createElement('span')
-    dot.className = 'mg-tp-dot'
-    dot.style.background = color || '#8a8a92'
+    const ic = mgRenderTopicBadgeEl(topicObj)
     const lbl = document.createElement('span')
     lbl.className = 'mg-tp-name'
     lbl.textContent = name
-    main.append(dot, lbl)
+    main.append(ic, lbl)
     main.onclick = e => {
       e.preventDefault()
       e.stopPropagation()
@@ -453,9 +597,9 @@ function mgSyncTopicsRail() {
     list.appendChild(row)
   }
 
-  addRow('', 'Général', '#e4e4e7')
+  addRow(null, 'Général')
   for (const t of MG_TP_CACHE.topics) {
-    addRow(t.id, t.name, t.color)
+    addRow(t, t.name)
   }
 
   rail.replaceChildren(head, list)
@@ -508,7 +652,7 @@ MODULES.push({
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-topic-pill' || n.id === 'mg-topic-pill-menu') continue
+          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-topics-bar' || n.id === 'mg-topic-pill' || n.id === 'mg-topic-pill-menu') continue
           if (n.id === 'bb-pill' || n.matches?.('[data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="thread"]')) {
             schedule()
             return
@@ -541,6 +685,7 @@ MODULES.push({
       delete document.documentElement.dataset.mgActiveTopic
       document.documentElement.style.removeProperty('--mg-topic-color')
       document.getElementById('mg-topics-rail')?.remove()
+      document.getElementById('mg-topics-bar')?.remove()
       document.getElementById('mg-topic-pill')?.remove()
     }
   }
