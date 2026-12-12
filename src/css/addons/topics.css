@@ -1,7 +1,9 @@
 /* ─────────────────────────────────────────────────────────────
    Mire Add-on: Telegram-Style Topics UI
-   - #mg-topics-rail (Sidebar vertical rail with active left white bar)
-   - #mg-topics-bar  (Top horizontal bar with active bottom white underline)
+   - Rail mode (#mg-topics-rail): hugs Branco bloub, fills remaining
+     sidebar cleanly with spacious 2-line Telegram Topic rows
+   - Bar mode  (#mg-topics-bar):  replaces native tabs inside
+     [data-zone-tabstrip] so there is zero duplication
    - [◫] layout toggle between 'rail' and 'bar'
    - Topic badges (# Général, photo avatar, emoji, colored speech bubble)
    - Message tinting + Floating #mg-topic-pill in Topic chats
@@ -32,8 +34,8 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
 }
 
 .mg-tp-ic-img {
-  width: 20px;
-  height: 20px;
+  width: 100%;
+  height: 100%;
   border-radius: 9999px;
   object-fit: cover;
   display: block;
@@ -51,14 +53,29 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
   line-height: 1;
 }
 
-/* ── 1. Sidebar Vertical Rail (#mg-topics-rail) ── */
+/* ── 1. Compact Single-Bot Hero + Spacious Sidebar Vertical Rail (#mg-topics-rail) ── */
+html[data-mg-topics="on"][data-mg-topics-layout="rail"] [data-slot="bots-roster"] {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding-bottom: 4px !important;
+}
+
+html[data-mg-topics="on"][data-mg-topics-layout="rail"] [data-slot="bots-roster"] #bb-pinned-bar {
+  margin-bottom: 2px !important;
+  padding-bottom: 4px !important;
+}
+
 #mg-topics-rail {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 4px 8px 8px;
+  margin: 4px 10px 8px;
   padding: 6px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 1px solid var(--mg-hairline);
   background: var(--mg-well);
 }
@@ -68,10 +85,11 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 2px 6px 4px;
+  padding: 3px 6px 5px;
   font-size: 11px;
   font-weight: 500;
   color: var(--mg-text-3);
+  flex: none;
 }
 
 .mg-tp-hacts {
@@ -93,6 +111,7 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
   border-radius: 5px;
   display: inline-grid;
   place-items: center;
+  -webkit-app-region: no-drag;
 }
 
 .mg-tp-edit:hover,
@@ -104,7 +123,7 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
 .mg-tp-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .mg-tp-row {
@@ -124,8 +143,8 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
   content: "";
   position: absolute;
   left: -4px;
-  top: 5px;
-  bottom: 5px;
+  top: 7px;
+  bottom: 7px;
   width: 3px;
   border-radius: 9999px;
   background: var(--mg-text);
@@ -140,43 +159,80 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
 .mg-tp-main {
   flex: 1;
   min-width: 0;
-  height: 29px;
-  padding: 0 7px;
+  min-height: 42px;
+  padding: 5px 8px;
   border: 0;
   background: transparent;
   color: var(--mg-text-2);
   font-family: var(--mg-font);
-  font-size: 12.5px;
-  font-weight: 500;
   text-align: left;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   cursor: pointer;
 }
 
-.mg-tp-row[data-mg-on="1"] .mg-tp-main,
-.mg-tp-row:hover .mg-tp-main {
-  color: var(--mg-text);
+#mg-topics-rail .mg-tp-ic {
+  width: 26px;
+  height: 26px;
+  font-size: 17px;
+}
+
+#mg-topics-rail .mg-tp-ic-hash {
+  font-size: 18px;
+}
+
+#mg-topics-rail .mg-tp-ic-bubble {
+  width: 25px;
+  height: 25px;
+  font-size: 13px;
+  border-radius: 9999px 9999px 9999px 5px;
+}
+
+.mg-tp-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .mg-tp-name {
-  flex: 1;
-  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.mg-tp-sub {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--mg-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-tp-row[data-mg-on="1"] .mg-tp-name,
+.mg-tp-row:hover .mg-tp-name {
+  color: var(--mg-text);
+}
+
+.mg-tp-row[data-mg-on="1"] .mg-tp-name {
+  font-weight: 600;
+}
+
 .mg-tp-new {
-  width: 22px;
-  height: 22px;
-  margin-right: 3px;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--mg-text-3);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
   display: grid;
   place-items: center;
@@ -195,32 +251,23 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
   color: var(--mg-text);
 }
 
-/* ── 2. Top Horizontal Bar Mode (#mg-topics-bar, Telegram horizontal strip) ── */
+/* ── 2. Top Horizontal Bar Mode (#mg-topics-bar replaces native tabs in [data-zone-tabstrip]) ── */
+html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-zone-tabstrip] > :not(#mg-topics-bar) {
+  display: none !important;
+}
+
 #mg-topics-bar {
-  position: absolute;
-  top: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 34;
-  height: 36px;
-  flex: none;
-  margin: 0;
-  max-width: min(700px, calc(100% - 28px));
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-radius: 9999px;
-  background: var(--mg-raised);
-  border: 1px solid var(--mg-hairline-strong);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, .28);
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 2px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-}
-
-html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-slot="thread"] [data-slot="viewport"] {
-  padding-top: 96px !important;
+  -webkit-app-region: no-drag;
 }
 
 #mg-topics-bar::-webkit-scrollbar {
@@ -230,12 +277,12 @@ html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-slot="thread"] [dat
 .mg-tpb-tab {
   position: relative;
   flex: none;
-  height: 28px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 9px 0 6px;
   border: 0;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--mg-text-2);
+  color: var(--mg-text-3);
   font-family: var(--mg-font);
   font-size: 12px;
   font-weight: 500;
@@ -244,14 +291,34 @@ html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-slot="thread"] [dat
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color var(--mg-dur-1) var(--mg-ease-out), color var(--mg-dur-1) var(--mg-ease-out);
+}
+
+#mg-topics-bar .mg-tp-ic {
+  width: 15px;
+  height: 15px;
+  font-size: 12px;
+}
+
+#mg-topics-bar .mg-tp-ic-hash {
+  font-size: 13px;
+}
+
+#mg-topics-bar .mg-tp-ic-bubble {
+  width: 15px;
+  height: 15px;
+  font-size: 9.5px;
+  border-radius: 9999px 9999px 9999px 3px;
 }
 
 .mg-tpb-tab:hover {
   background: var(--mg-hover);
-  color: var(--mg-text);
+  color: var(--mg-text-2);
 }
 
 .mg-tpb-tab[data-mg-on="1"] {
+  background: var(--mg-raised-2);
+  box-shadow: inset 0 0 0 1px var(--mg-hairline-strong);
   color: var(--mg-text);
   font-weight: 600;
 }
@@ -259,12 +326,20 @@ html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-slot="thread"] [dat
 .mg-tpb-tab[data-mg-on="1"]::after {
   content: "";
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: 8px;
+  right: 8px;
   bottom: 0;
-  height: 2.5px;
+  height: 2px;
   border-radius: 9999px;
-  background: var(--mg-text);
+  background: var(--mg-topic-color, var(--mg-text));
+}
+
+.mg-tpb-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--mg-hairline-strong);
+  flex: none;
 }
 
 /* ── 3. Active Topic Message & Chrome Tinting ── */

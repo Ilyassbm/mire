@@ -425,9 +425,17 @@ function mgSyncTopicVisuals(activeTid) {
   }
 }
 
+function mgFindTabstripHost() {
+  for (const ts of document.querySelectorAll('[data-zone-tabstrip]')) {
+    if (!ts.isConnected || ts.closest('[inert], [aria-hidden="true"]')) continue
+    return ts
+  }
+  return mgFindThreadPillHost()
+}
+
 function mgRenderTopBar(activeTid) {
   document.getElementById('mg-topics-rail')?.remove()
-  const hostEl = mgFindThreadPillHost()
+  const hostEl = mgFindTabstripHost()
   if (!hostEl) return
   let bar = document.getElementById('mg-topics-bar')
   if (!bar || bar.parentElement !== hostEl) {
@@ -462,6 +470,7 @@ function mgRenderTopBar(activeTid) {
     tab.type = 'button'
     tab.className = 'mg-tpb-tab'
     tab.dataset.mgOn = activeTid === id ? '1' : '0'
+    tab.title = topicObj?.mission ? `${label} — ${topicObj.mission}` : label
     tab.append(mgRenderTopicBadgeEl(topicObj))
     const tx = document.createElement('span')
     tx.textContent = label
@@ -476,6 +485,22 @@ function mgRenderTopBar(activeTid) {
 
   addTab(null, 'Général')
   for (const t of MG_TP_CACHE.topics) addTab(t, t.name)
+
+  const sep = document.createElement('span')
+  sep.className = 'mg-tpb-sep'
+  items.push(sep)
+
+  const newBtn = document.createElement('button')
+  newBtn.type = 'button'
+  newBtn.className = 'mg-tp-lbtn'
+  newBtn.title = 'New chat in active topic'
+  newBtn.textContent = '+'
+  newBtn.onclick = e => {
+    e.preventDefault()
+    e.stopPropagation()
+    void mgActivateTopic(activeTid, true)
+  }
+  items.push(newBtn)
 
   const manage = document.createElement('button')
   manage.type = 'button'
@@ -582,10 +607,16 @@ function mgSyncTopicsRail() {
     main.type = 'button'
     main.className = 'mg-tp-main'
     const ic = mgRenderTopicBadgeEl(topicObj)
+    const tx = document.createElement('span')
+    tx.className = 'mg-tp-tx'
     const lbl = document.createElement('span')
     lbl.className = 'mg-tp-name'
     lbl.textContent = name
-    main.append(ic, lbl)
+    const sub = document.createElement('span')
+    sub.className = 'mg-tp-sub'
+    sub.textContent = topicObj?.mission || 'Agent principal · mémoire partagée'
+    tx.append(lbl, sub)
+    main.append(ic, tx)
     main.onclick = e => {
       e.preventDefault()
       e.stopPropagation()
@@ -664,11 +695,11 @@ MODULES.push({
         }
         for (const n of r.addedNodes) {
           if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-topics-bar' || n.id === 'mg-topic-pill' || n.id === 'mg-topic-pill-menu') continue
-          if (n.id === 'bb-pill' || n.matches?.('[data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="thread"]')) {
+          if (n.id === 'bb-pill' || n.matches?.('[data-zone-tabstrip], [data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="thread"]')) {
             schedule()
             return
           }
-          if (n.childElementCount > 0 && n.querySelector?.('[data-slot="sidebar-content"], [data-slot="bots-roster"], #bb-pill')) {
+          if (n.childElementCount > 0 && n.querySelector?.('[data-zone-tabstrip], [data-slot="sidebar-content"], [data-slot="bots-roster"], #bb-pill')) {
             schedule()
             return
           }
