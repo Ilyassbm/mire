@@ -251,8 +251,8 @@ html[data-mg-topics="on"][data-mg-topics-layout="rail"] [data-slot="bots-roster"
   color: var(--mg-text);
 }
 
-/* ── 2. Top Horizontal Bar Mode (#mg-topics-bar replaces native tabs in [data-zone-tabstrip]) ── */
-html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-zone-tabstrip] > :not(#mg-topics-bar) {
+/* ── 2. Top Horizontal Bar Mode (#mg-topics-bar replaces native tabs in main [data-zone-tabstrip]) ── */
+html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-mg-topics-tabstrip="1"] > :not(#mg-topics-bar) {
   display: none !important;
 }
 

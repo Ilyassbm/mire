@@ -427,16 +427,28 @@ function mgSyncTopicVisuals(activeTid) {
 
 function mgFindTabstripHost() {
   for (const ts of document.querySelectorAll('[data-zone-tabstrip]')) {
-    if (!ts.isConnected || ts.closest('[inert], [aria-hidden="true"]')) continue
+    if (!ts.isConnected) continue
+    if (ts.closest('[inert], [aria-hidden="true"], [data-bb-left-zone], [data-bb-sidebar-tabs], [data-slot="sidebar"]')) continue
+    const r = ts.getBoundingClientRect?.()
+    if (r && (r.width < 40 || r.height < 12)) continue
     return ts
   }
   return mgFindThreadPillHost()
 }
 
+function mgClearTabstripFlag() {
+  document.querySelectorAll('[data-mg-topics-tabstrip]').forEach(el => el.removeAttribute('data-mg-topics-tabstrip'))
+}
+
 function mgRenderTopBar(activeTid) {
   document.getElementById('mg-topics-rail')?.remove()
   const hostEl = mgFindTabstripHost()
-  if (!hostEl) return
+  if (!hostEl) {
+    mgClearTabstripFlag()
+    return
+  }
+  mgClearTabstripFlag()
+  hostEl.setAttribute('data-mg-topics-tabstrip', '1')
   let bar = document.getElementById('mg-topics-bar')
   if (!bar || bar.parentElement !== hostEl) {
     bar?.remove()
@@ -520,6 +532,7 @@ function mgSyncTopicsRail() {
   if (!mgTopicsEnabled() || !MG_TP_CACHE.available || !MG_TP_CACHE.topics.length) {
     document.getElementById('mg-topics-rail')?.remove()
     document.getElementById('mg-topics-bar')?.remove()
+    mgClearTabstripFlag()
     delete document.documentElement.dataset.mgTopicsLayout
     mgSyncTopicVisuals('')
     return
@@ -540,6 +553,7 @@ function mgSyncTopicsRail() {
   }
 
   document.getElementById('mg-topics-bar')?.remove()
+  mgClearTabstripFlag()
   const anchor = mgFindTopicsAnchor()
   if (!anchor || !anchor.parent) return
 
@@ -727,6 +741,7 @@ MODULES.push({
       delete document.documentElement.dataset.mgActiveTopic
       delete document.documentElement.dataset.mgTopicsLayout
       document.documentElement.style.removeProperty('--mg-topic-color')
+      mgClearTabstripFlag()
       document.getElementById('mg-topics-rail')?.remove()
       document.getElementById('mg-topics-bar')?.remove()
       document.getElementById('mg-topic-pill')?.remove()
