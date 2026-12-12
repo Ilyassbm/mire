@@ -197,21 +197,30 @@ html[data-mg-topics="off"] #mg-topic-pill-menu {
 
 /* ── 2. Top Horizontal Bar Mode (#mg-topics-bar, Telegram horizontal strip) ── */
 #mg-topics-bar {
-  position: sticky;
-  top: 8px;
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 34;
-  margin: 48px auto 4px;
-  max-width: min(680px, calc(100% - 28px));
-  display: flex;
+  height: 36px;
+  flex: none;
+  margin: 0;
+  max-width: min(700px, calc(100% - 28px));
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
+  padding: 0 8px;
   border-radius: 9999px;
   background: var(--mg-raised);
   border: 1px solid var(--mg-hairline-strong);
   box-shadow: 0 4px 18px rgba(0, 0, 0, .28);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
+}
+
+html[data-mg-topics="on"][data-mg-topics-layout="bar"] [data-slot="thread"] [data-slot="viewport"] {
+  padding-top: 96px !important;
 }
 
 #mg-topics-bar::-webkit-scrollbar {

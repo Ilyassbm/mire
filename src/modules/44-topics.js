@@ -252,10 +252,12 @@ async function mgActivateTopic(topicId, forceNew = false) {
 }
 
 function mgFindTopicsAnchor() {
+  // Mount as a sibling directly AFTER [data-slot="bots-roster"] so Branco's pinned Bloub stays at top above Topics,
+  // while keeping #mg-topics-rail outside React's roster DOM.
   for (const roster of document.querySelectorAll('[data-slot="bots-roster"]')) {
     if (!roster.isConnected || roster.closest('[inert], [aria-hidden="true"]')) continue
     if (roster.parentElement) {
-      return { parent: roster.parentElement, before: roster }
+      return { parent: roster.parentElement, before: roster.nextElementSibling }
     }
   }
   for (const sc of document.querySelectorAll('[data-slot="sidebar-content"]')) {
@@ -493,6 +495,7 @@ function mgSyncTopicsRail() {
   if (!mgTopicsEnabled() || !MG_TP_CACHE.available || !MG_TP_CACHE.topics.length) {
     document.getElementById('mg-topics-rail')?.remove()
     document.getElementById('mg-topics-bar')?.remove()
+    delete document.documentElement.dataset.mgTopicsLayout
     mgSyncTopicVisuals('')
     return
   }
@@ -501,7 +504,12 @@ function mgSyncTopicsRail() {
   const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
   mgSyncTopicVisuals(activeTid)
 
-  if (mgTopicsLayout() === 'bar') {
+  const layout = mgTopicsLayout()
+  if (document.documentElement.dataset.mgTopicsLayout !== layout) {
+    document.documentElement.dataset.mgTopicsLayout = layout
+  }
+
+  if (layout === 'bar') {
     mgRenderTopBar(activeTid)
     return
   }
@@ -511,7 +519,10 @@ function mgSyncTopicsRail() {
   if (!anchor || !anchor.parent) return
 
   let rail = document.getElementById('mg-topics-rail')
-  const wrongPos = !rail || rail.parentElement !== anchor.parent || (anchor.before && rail.nextElementSibling !== anchor.before)
+  const wrongPos =
+    !rail ||
+    rail.parentElement !== anchor.parent ||
+    (anchor.before ? rail.nextElementSibling !== anchor.before : rail !== anchor.parent.lastElementChild)
   if (wrongPos) {
     rail?.remove()
     rail = document.createElement('section')
@@ -520,7 +531,7 @@ function mgSyncTopicsRail() {
     if (anchor.before && anchor.before.parentElement === anchor.parent) {
       anchor.parent.insertBefore(rail, anchor.before)
     } else {
-      anchor.parent.prepend(rail)
+      anchor.parent.appendChild(rail)
     }
     rail.dataset.mgSig = ''
   }
@@ -683,6 +694,7 @@ MODULES.push({
       for (const fn of cleanups) { try { fn() } catch {} }
       mgCloseTopicPillMenu()
       delete document.documentElement.dataset.mgActiveTopic
+      delete document.documentElement.dataset.mgTopicsLayout
       document.documentElement.style.removeProperty('--mg-topic-color')
       document.getElementById('mg-topics-rail')?.remove()
       document.getElementById('mg-topics-bar')?.remove()
