@@ -84,6 +84,590 @@ let mgTpPillMenuEl = null
 let mgTpPillMenuCleanup = null
 let mgTpCtxEl = null
 let mgTpCtxCleanup = null
+let mgTpPendingIntent = null
+
+const MG_TP_EMOJIS = [
+  '✍️', '🔍', '💻', '📈', '⚙️', '🧠', '🚀', '🎬', '📝', '🎯', '💡', '🔥',
+  '📊', '⚡', '🛠️', '🎨', '📚', '📬', '🛡️', '🧩', '🧪', '📣', '💬', '🌐',
+  '🗂️', '🧭', '📌', '🏷️', '💎', '🤖', '🎥', '🎙️', '🧱', '📡', '✅', '✨'
+]
+
+const MG_TP_SWATCHES = [
+  '#ec4899', '#eab308', '#22c55e', '#38bdf8',
+  '#f97316', '#a78bfa', '#ef4444', '#14b8a6'
+]
+
+const MG_TP_EMPTY_FORM = {
+  id: '',
+  name: '',
+  color: '#ec4899',
+  emoji: '',
+  avatar: '',
+  order: '60',
+  mission: '',
+  instructions: '',
+  skills: '',
+  routines: '',
+  out_of_scope: '',
+  compaction_focus: '',
+  enabled: true
+}
+
+function mgParseTopicList(raw) {
+  return String(raw || '')
+    .split(/[\n,]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+}
+
+async function mgCropTopicAvatar(file) {
+  if (!file) throw new Error('No file chosen')
+  if (file.type && !file.type.startsWith('image/')) throw new Error('File must be an image')
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const side = Math.min(img.naturalWidth, img.naturalHeight)
+    const out = Math.max(1, Math.min(96, side))
+    const canvas = document.createElement('canvas')
+    canvas.width = out
+    canvas.height = out
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out)
+    for (const [mime, q] of [['image/webp', 0.85], ['image/webp', 0.6], ['image/jpeg', 0.8], ['image/jpeg', 0.5]]) {
+      const uri = canvas.toDataURL(mime, q)
+      if (uri.startsWith('data:image/') && uri.length <= 36000) return uri
+    }
+    throw new Error('Image is too large even after resize')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function mgTopicWorkspaceBadge(topic, large = false) {
+  const cls = large ? 'mg-tpw-badge mg-tpw-badge-lg' : 'mg-tpw-badge'
+  if (topic?.avatar && topic.avatar.startsWith('data:image/')) {
+    return jsx('span', { className: cls, children: jsx('img', { src: topic.avatar, alt: '' }) })
+  }
+  if (topic?.emoji) {
+    return jsx('span', { className: cls, children: topic.emoji })
+  }
+  const initial = String(topic?.name || topic?.id || 'T').trim().slice(0, 1).toLowerCase()
+  return jsx('span', {
+    className: cls,
+    children: jsx('span', { className: 'mg-tp-ic-bubble', style: { background: topic?.color || '#8a8a92' }, children: initial })
+  })
+}
+
+function MireTopicsWorkspace() {
+  const [topics, setTopics] = useState([])
+  const [activeByTopic, setActiveByTopic] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState(MG_TP_EMPTY_FORM)
+  const fileRef = React.useRef(null)
+  const pageRef = React.useRef(null)
+
+  const refresh = React.useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const res = await sdk.host?.request?.('plugin.hermes-topics.list', { profile: 'default' }, 8000)
+      setTopics(mgSortTopics(res?.topics || []))
+      setActiveByTopic(res?.active_by_topic && typeof res.active_by_topic === 'object' ? res.active_by_topic : {})
+    } catch (e) {
+      setError(String(e?.message || e || 'hermes-topics backend is not enabled on this gateway yet.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  const startEdit = React.useCallback(t => {
+    setForm({
+      id: t.id || '',
+      name: t.name || '',
+      color: t.color || '#8a8a92',
+      emoji: t.emoji || '',
+      avatar: t.avatar || '',
+      order: String(t.order ?? 60),
+      mission: t.mission || '',
+      instructions: t.instructions || '',
+      skills: Array.isArray(t.skills) ? t.skills.join('\n') : '',
+      routines: Array.isArray(t.routines) ? t.routines.join('\n') : '',
+      out_of_scope: t.out_of_scope || '',
+      compaction_focus: t.compaction_focus || '',
+      enabled: t.enabled !== false
+    })
+    setShowForm(true)
+  }, [])
+
+  const applyIntent = React.useCallback((intent, list) => {
+    if (!intent || typeof intent !== 'object') return false
+    if (intent.create) {
+      mgTpPendingIntent = null
+      setForm(MG_TP_EMPTY_FORM)
+      setShowForm(true)
+      if (pageRef.current) pageRef.current.scrollTop = 0
+      return true
+    }
+    if (intent.editId && Array.isArray(list)) {
+      const target = list.find(t => t.id === intent.editId)
+      if (target) {
+        mgTpPendingIntent = null
+        startEdit(target)
+        if (pageRef.current) pageRef.current.scrollTop = 0
+        return true
+      }
+    }
+    return false
+  }, [startEdit])
+
+  useEffect(() => {
+    if (!loading && mgTpPendingIntent) applyIntent(mgTpPendingIntent, topics)
+  }, [loading, topics, applyIntent])
+
+  useEffect(() => {
+    const onIntent = e => {
+      const detail = e?.detail || mgTpPendingIntent
+      if (detail) applyIntent(detail, topics)
+    }
+    window.addEventListener('mg-topics:intent', onIntent)
+    return () => window.removeEventListener('mg-topics:intent', onIntent)
+  }, [topics, applyIntent])
+
+  const pickPhoto = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const uri = await mgCropTopicAvatar(file)
+      setForm(f => ({ ...f, avatar: uri }))
+    } catch (err) {
+      sdk.host?.notify?.({ kind: 'error', message: String(err?.message || err || 'Could not load image') })
+    }
+  }
+
+  const saveTopic = async e => {
+    e.preventDefault()
+    if (!form.name.trim()) return
+    try {
+      const payload = {
+        profile: 'default',
+        id: form.id || undefined,
+        name: form.name.trim(),
+        color: form.color.trim() || '#8a8a92',
+        emoji: form.emoji.trim(),
+        avatar: form.avatar,
+        order: Number(form.order) || 60,
+        mission: form.mission.trim(),
+        instructions: form.instructions.trim(),
+        skills: mgParseTopicList(form.skills),
+        routines: mgParseTopicList(form.routines),
+        out_of_scope: form.out_of_scope.trim(),
+        compaction_focus: form.compaction_focus.trim(),
+        enabled: Boolean(form.enabled)
+      }
+      await sdk.host?.request?.('plugin.hermes-topics.upsert', payload, 8000)
+      setShowForm(false)
+      setForm(MG_TP_EMPTY_FORM)
+      sdk.host?.notify?.({ kind: 'success', message: 'Topic saved' })
+      await refresh()
+      window.dispatchEvent(new CustomEvent('hermes-topics:updated'))
+    } catch (err) {
+      sdk.host?.notify?.({ kind: 'error', message: String(err?.message || err || 'Could not save topic') })
+    }
+  }
+
+  const removeTopic = async id => {
+    try {
+      await sdk.host?.request?.('plugin.hermes-topics.delete', { profile: 'default', id }, 8000)
+      sdk.host?.notify?.({ kind: 'success', message: 'Topic deleted' })
+      await refresh()
+      window.dispatchEvent(new CustomEvent('hermes-topics:updated'))
+    } catch (err) {
+      sdk.host?.notify?.({ kind: 'error', message: String(err?.message || err || 'Could not delete topic') })
+    }
+  }
+
+  return jsxs('section', {
+    ref: pageRef,
+    className: 'mg-tpw-page',
+    children: [
+      jsxs('header', {
+        className: 'mg-tpw-head',
+        children: [
+          jsxs('div', {
+            className: 'mg-tpw-title-wrap',
+            children: [
+              jsx('h1', { className: 'mg-tpw-title', children: 'Topics' }),
+              jsx('span', {
+                className: 'mg-tpw-sub',
+                children: `${topics.filter(t => t.enabled !== false).length} active domain presets · single shared memory (default profile)`
+              })
+            ]
+          }),
+          jsxs('div', {
+            className: 'mg-tpw-actions',
+            children: [
+              jsx('button', {
+                type: 'button',
+                className: 'mg-tpw-btn',
+                disabled: loading,
+                onClick: () => void refresh(),
+                children: loading ? 'Loading…' : 'Refresh'
+              }),
+              jsx('button', {
+                type: 'button',
+                className: 'mg-tpw-btn mg-tpw-btn-pri',
+                onClick: () => {
+                  if (showForm) {
+                    setShowForm(false)
+                    setForm(MG_TP_EMPTY_FORM)
+                  } else {
+                    setForm(MG_TP_EMPTY_FORM)
+                    setShowForm(true)
+                  }
+                },
+                children: showForm ? 'Close' : '+ Topic'
+              })
+            ]
+          })
+        ]
+      }),
+
+      error ? jsx('div', { className: 'mg-tpw-err', children: error }) : null,
+
+      showForm
+        ? jsxs('form', {
+            className: 'mg-tpw-form',
+            onSubmit: saveTopic,
+            children: [
+              jsxs('div', {
+                className: 'mg-tpw-form-row',
+                children: [
+                  jsxs('label', {
+                    className: 'mg-tpw-lbl',
+                    children: [
+                      'Name',
+                      jsx('input', {
+                        className: 'mg-tpw-in',
+                        placeholder: 'e.g. SEO',
+                        value: form.name,
+                        onChange: e => setForm(f => ({ ...f, name: e.target.value }))
+                      })
+                    ]
+                  }),
+                  jsxs('label', {
+                    className: 'mg-tpw-lbl',
+                    style: { flex: '0 0 110px' },
+                    children: [
+                      'Accent color',
+                      jsx('input', {
+                        className: 'mg-tpw-in',
+                        value: form.color,
+                        onChange: e => setForm(f => ({ ...f, color: e.target.value }))
+                      })
+                    ]
+                  }),
+                  jsxs('label', {
+                    className: 'mg-tpw-lbl',
+                    style: { flex: '0 0 90px' },
+                    children: [
+                      'Order',
+                      jsx('input', {
+                        className: 'mg-tpw-in',
+                        type: 'number',
+                        value: form.order,
+                        onChange: e => setForm(f => ({ ...f, order: e.target.value }))
+                      })
+                    ]
+                  })
+                ]
+              }),
+
+              jsxs('div', {
+                className: 'mg-tpw-picker',
+                children: [
+                  jsxs('div', {
+                    className: 'mg-tpw-picker-top',
+                    children: [
+                      mgTopicWorkspaceBadge(form, true),
+                      jsx('button', {
+                        type: 'button',
+                        className: 'mg-tpw-btn mg-tpw-btn-sm',
+                        onClick: () => fileRef.current?.click(),
+                        children: form.avatar ? 'Change photo' : 'Upload photo'
+                      }),
+                      form.avatar
+                        ? jsx('button', {
+                            type: 'button',
+                            className: 'mg-tpw-btn mg-tpw-btn-sm',
+                            onClick: () => setForm(f => ({ ...f, avatar: '' })),
+                            children: 'Remove photo'
+                          })
+                        : null,
+                      jsx('input', {
+                        ref: fileRef,
+                        type: 'file',
+                        accept: 'image/png,image/jpeg,image/webp,image/gif',
+                        style: { display: 'none' },
+                        onChange: pickPhoto
+                      }),
+                      jsx('input', {
+                        className: 'mg-tpw-in',
+                        style: { flex: '0 0 88px', height: 26, fontSize: 13 },
+                        placeholder: 'Emoji…',
+                        value: form.emoji,
+                        onChange: e => setForm(f => ({ ...f, emoji: e.target.value, avatar: '' }))
+                      }),
+                      jsx('button', {
+                        type: 'button',
+                        className: 'mg-tpw-btn mg-tpw-btn-sm',
+                        onClick: () => setForm(f => ({ ...f, emoji: '', avatar: '' })),
+                        children: 'Letter bubble'
+                      }),
+                      jsx('div', {
+                        className: 'mg-tpw-swatches',
+                        children: MG_TP_SWATCHES.map(c =>
+                          jsx('button', {
+                            type: 'button',
+                            className: 'mg-tpw-sw',
+                            style: { background: c },
+                            'data-on': form.color.toLowerCase() === c ? '1' : '0',
+                            'aria-label': `Color ${c}`,
+                            onClick: () => setForm(f => ({ ...f, color: c }))
+                          }, c)
+                        )
+                      })
+                    ]
+                  }),
+                  jsx('div', {
+                    className: 'mg-tpw-emojis',
+                    children: MG_TP_EMOJIS.map(em =>
+                      jsx('button', {
+                        type: 'button',
+                        className: 'mg-tpw-em-btn',
+                        'data-on': !form.avatar && form.emoji === em ? '1' : '0',
+                        onClick: () => setForm(f => ({ ...f, emoji: em, avatar: '' })),
+                        children: em
+                      }, em)
+                    )
+                  })
+                ]
+              }),
+
+              jsxs('label', {
+                className: 'mg-tpw-lbl',
+                children: [
+                  'Mission (1 sentence)',
+                  jsx('input', {
+                    className: 'mg-tpw-in',
+                    value: form.mission,
+                    onChange: e => setForm(f => ({ ...f, mission: e.target.value }))
+                  })
+                ]
+              }),
+              jsxs('label', {
+                className: 'mg-tpw-lbl',
+                children: [
+                  'Domain Instructions (injected once per session)',
+                  jsx('textarea', {
+                    className: 'mg-tpw-ta',
+                    value: form.instructions,
+                    onChange: e => setForm(f => ({ ...f, instructions: e.target.value }))
+                  })
+                ]
+              }),
+              jsxs('div', {
+                className: 'mg-tpw-form-row',
+                children: [
+                  jsxs('label', {
+                    className: 'mg-tpw-lbl',
+                    children: [
+                      'Priority skills (comma or line separated)',
+                      jsx('textarea', {
+                        className: 'mg-tpw-ta',
+                        value: form.skills,
+                        onChange: e => setForm(f => ({ ...f, skills: e.target.value }))
+                      })
+                    ]
+                  }),
+                  jsxs('label', {
+                    className: 'mg-tpw-lbl',
+                    children: [
+                      'Linked routines (comma or line separated)',
+                      jsx('textarea', {
+                        className: 'mg-tpw-ta',
+                        value: form.routines,
+                        onChange: e => setForm(f => ({ ...f, routines: e.target.value }))
+                      })
+                    ]
+                  })
+                ]
+              }),
+              jsxs('label', {
+                className: 'mg-tpw-lbl',
+                children: [
+                  'Out of scope (explicit refusals / redirects)',
+                  jsx('input', {
+                    className: 'mg-tpw-in',
+                    value: form.out_of_scope,
+                    onChange: e => setForm(f => ({ ...f, out_of_scope: e.target.value }))
+                  })
+                ]
+              }),
+              jsxs('label', {
+                className: 'mg-tpw-lbl',
+                children: [
+                  'Preserve on compaction / handoff',
+                  jsx('input', {
+                    className: 'mg-tpw-in',
+                    value: form.compaction_focus,
+                    onChange: e => setForm(f => ({ ...f, compaction_focus: e.target.value }))
+                  })
+                ]
+              }),
+              jsxs('div', {
+                className: 'mg-tpw-actions',
+                style: { justifyContent: 'flex-end' },
+                children: [
+                  jsx('button', { type: 'submit', className: 'mg-tpw-btn mg-tpw-btn-pri', children: form.id ? 'Update topic' : 'Create topic' })
+                ]
+              })
+            ]
+          })
+        : null,
+
+      jsxs('div', {
+        className: 'mg-tpw-list',
+        children: [
+          jsxs('div', {
+            className: 'mg-tpw-card',
+            children: [
+              jsxs('div', {
+                className: 'mg-tpw-tx',
+                children: [
+                  jsxs('div', {
+                    className: 'mg-tpw-t1',
+                    children: [
+                      jsx('span', { className: 'mg-tpw-badge mg-tp-ic-hash', children: '#' }),
+                      jsx('span', { children: 'Général' }),
+                      jsx('span', { className: 'mg-tpw-tag', children: 'default' })
+                    ]
+                  }),
+                  jsx('div', {
+                    className: 'mg-tpw-mission',
+                    children: 'Conversation principale sur le profil default sans surcharge de topic (Chief of Staff, stratégie, offre & doctrine).'
+                  })
+                ]
+              }),
+              jsx('div', {
+                className: 'mg-tpw-actions',
+                children: jsx('button', {
+                  type: 'button',
+                  className: 'mg-tpw-btn mg-tpw-btn-sm mg-tpw-btn-pri',
+                  onClick: () => void mgActivateTopic('', true),
+                  children: 'New chat'
+                })
+              })
+            ]
+          }, 'general'),
+
+          topics.map(t =>
+            jsxs('div', {
+              className: 'mg-tpw-card',
+              'data-off': t.enabled === false ? '1' : '0',
+              children: [
+                jsxs('div', {
+                  className: 'mg-tpw-tx',
+                  children: [
+                    jsxs('div', {
+                      className: 'mg-tpw-t1',
+                      children: [
+                        mgTopicWorkspaceBadge(t),
+                        jsx('span', { children: t.name }),
+                        jsx('span', { className: 'mg-tpw-tag', children: `${(t.skills || []).length} skills` }),
+                        (t.routines || []).length
+                          ? jsx('span', { className: 'mg-tpw-tag', children: `${t.routines.length} routines` })
+                          : null
+                      ]
+                    }),
+                    t.mission ? jsx('div', { className: 'mg-tpw-mission', children: t.mission }) : null,
+                    t.out_of_scope
+                      ? jsx('div', { className: 'mg-tpw-meta', children: `Hors-périmètre : ${t.out_of_scope}` })
+                      : null
+                  ]
+                }),
+                jsxs('div', {
+                  className: 'mg-tpw-actions',
+                  children: [
+                    jsx('button', {
+                      type: 'button',
+                      className: 'mg-tpw-btn mg-tpw-btn-sm mg-tpw-btn-pri',
+                      onClick: () => void mgActivateTopic(t.id, false),
+                      children: activeByTopic[t.id] ? 'Open' : 'New chat'
+                    }),
+                    activeByTopic[t.id]
+                      ? jsx('button', {
+                          type: 'button',
+                          className: 'mg-tpw-btn mg-tpw-btn-sm',
+                          onClick: () => void mgActivateTopic(t.id, true),
+                          children: '+ New'
+                        })
+                      : null,
+                    jsx('button', {
+                      type: 'button',
+                      className: 'mg-tpw-btn mg-tpw-btn-sm',
+                      onClick: () => startEdit(t),
+                      children: 'Edit'
+                    }),
+                    jsx('button', {
+                      type: 'button',
+                      className: 'mg-tpw-btn mg-tpw-btn-sm mg-tpw-btn-danger',
+                      onClick: () => void removeTopic(t.id),
+                      children: 'Delete'
+                    })
+                  ]
+                })
+              ]
+            }, t.id)
+          )
+        ]
+      })
+    ]
+  })
+}
+
+function mgOpenBuiltInTopicsWorkspace(detail = null) {
+  mgTpPendingIntent = detail && typeof detail === 'object' ? detail : null
+  if (typeof mvTrackChatLocation === 'function') mvTrackChatLocation()
+  if (typeof sdk.host?.openWorkspace === 'function') {
+    sdk.host.openWorkspace(`${ID}:topics`, {
+      title: 'Topics',
+      render: () => jsx(MireTopicsWorkspace, {})
+    })
+    window.dispatchEvent(new CustomEvent('mg-topics:intent', { detail: mgTpPendingIntent }))
+    if (typeof syncOptionBChrome === 'function') {
+      window.setTimeout(() => syncOptionBChrome(), 50)
+    }
+  }
+}
+
+function mgOpenTopicsManager(detail = null) {
+  if (typeof window !== 'undefined' && window.__htpReady === true) {
+    window.dispatchEvent(new CustomEvent('hermes-topics:open', detail ? { detail } : undefined))
+    return
+  }
+  mgOpenBuiltInTopicsWorkspace(detail)
+}
 
 function mgTopicsLayout() {
   try {
@@ -251,7 +835,7 @@ function mgOpenTopicCtx(e, topicObj) {
     }
     if (topicObj && topicObj.id) {
       addItem(MG_ICON_EDIT, 'Customize icon, photo & color…', () => {
-        window.dispatchEvent(new CustomEvent('hermes-topics:open', { detail: { editId: topicObj.id } }))
+        mgOpenTopicsManager({ editId: topicObj.id })
       })
     }
     addSep()
@@ -260,10 +844,10 @@ function mgOpenTopicCtx(e, topicObj) {
   const nextLabel = mgTopicsLayout() === 'bar' ? 'Switch to Sidebar' : 'Switch to Top Tabs'
   addItem(MG_ICON_LAYOUT, nextLabel, () => mgToggleTopicsLayout())
   addItem(MG_ICON_PLUS, 'New topic…', () => {
-    window.dispatchEvent(new CustomEvent('hermes-topics:open', { detail: { create: true } }))
+    mgOpenTopicsManager({ create: true })
   })
   addItem(MG_ICON_SLIDERS, 'Manage all topics…', () => {
-    window.dispatchEvent(new CustomEvent('hermes-topics:open'))
+    mgOpenTopicsManager()
   })
 
   if (topicObj && topicObj.id) {
@@ -527,7 +1111,7 @@ function mgOpenTopicPillMenu(pill, currentId) {
     e.preventDefault()
     e.stopPropagation()
     mgCloseTopicPillMenu()
-    window.dispatchEvent(new CustomEvent('hermes-topics:open'))
+    mgOpenTopicsManager(currentId ? { editId: currentId } : null)
   }
   menu.appendChild(mgr)
 
@@ -788,7 +1372,7 @@ function mgSyncTopicsRail() {
   addTopicBtn.onclick = e => {
     e.preventDefault()
     e.stopPropagation()
-    window.dispatchEvent(new CustomEvent('hermes-topics:open', { detail: { create: true } }))
+    mgOpenTopicsManager({ create: true })
   }
   tools.append(lbtn, addTopicBtn)
 
@@ -873,12 +1457,19 @@ MODULES.push({
     }
 
     const onUpdated = () => refreshAndSync(true)
+    const onOpenReq = e => {
+      if (window.__htpReady !== true) {
+        mgOpenBuiltInTopicsWorkspace(e?.detail || null)
+      }
+    }
     const onRoute = () => schedule()
     window.addEventListener('hermes-topics:updated', onUpdated)
+    window.addEventListener('hermes-topics:open', onOpenReq)
     window.addEventListener('hashchange', onRoute)
     window.addEventListener('popstate', onRoute)
     cleanups.push(() => {
       window.removeEventListener('hermes-topics:updated', onUpdated)
+      window.removeEventListener('hermes-topics:open', onOpenReq)
       window.removeEventListener('hashchange', onRoute)
       window.removeEventListener('popstate', onRoute)
     })
