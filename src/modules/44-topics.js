@@ -16,6 +16,8 @@ const MG_ICON_SLIDERS =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>'
 const MG_ICON_TRASH =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
+const MG_ICON_HANDOFF =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>'
 
 function mgSortTopics(topics) {
   return (Array.isArray(topics) ? topics : [])
@@ -150,6 +152,36 @@ function mgCloseTopicCtx() {
   mgTpCtxEl = null
 }
 
+async function mgTriggerTopicHandoff(topicObj) {
+  const sid = mgCurrentSessionFromState()
+  const composer = sdk.host?.composer
+  const targets = sid ? [sid, 'new'] : ['new']
+  for (const addr of targets) {
+    if (typeof composer?.setDraft === 'function') {
+      const ok = await composer.setDraft(addr, '/handoff').catch(() => false)
+      if (ok) {
+        composer.focus?.(addr)
+        sdk.host?.notify?.({ kind: 'success', message: `Press Enter to generate ${topicObj?.name || 'Général'} handoff summary` })
+        return
+      }
+    }
+  }
+  const ta = document.querySelector('[data-slot="composer-dock"] textarea, [data-composer-surface] textarea, textarea')
+  if (ta instanceof HTMLTextAreaElement) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+    setter?.call(ta, '/handoff')
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+    ta.focus()
+    return
+  }
+  try {
+    await navigator.clipboard?.writeText?.('/handoff')
+    sdk.host?.notify?.({ kind: 'info', message: 'Copied /handoff to clipboard' })
+  } catch {
+    // ignore
+  }
+}
+
 async function mgDeleteTopicById(id) {
   if (!id) return
   try {
@@ -208,7 +240,15 @@ function mgOpenTopicCtx(e, topicObj) {
   if (topicObj !== undefined) {
     const label = topicObj?.name || 'Général'
     const tid = topicObj?.id || ''
+    const activeTid = mgActiveTopicForSession(
+      mgCurrentSessionFromState(),
+      MG_TP_CACHE.sessions,
+      document.documentElement.dataset.mgActiveTopic || ''
+    )
     addItem(MG_ICON_CHAT, `New chat in ${label}`, () => void mgActivateTopic(tid, true))
+    if (tid === activeTid) {
+      addItem(MG_ICON_HANDOFF, 'Handoff summary (/handoff)', () => void mgTriggerTopicHandoff(topicObj))
+    }
     if (topicObj && topicObj.id) {
       addItem(MG_ICON_EDIT, 'Customize icon, photo & color…', () => {
         window.dispatchEvent(new CustomEvent('hermes-topics:open', { detail: { editId: topicObj.id } }))
