@@ -96,3 +96,12 @@ test('mgTopicForTab matches by session map (stripping prefixes) or case-insensit
   assert.equal(mod.mgTopicForTab('unknown_tab', 'Hidden', {}, topics), null)
   assert.equal(mod.mgTopicForTab('unknown_tab', 'New session', map, topics), null)
 })
+
+test('mgIsWorkspaceTabId distinguishes workspace plugin tabs from chat tabs', () => {
+  const mod = loadTopicsHelpers()
+  assert.equal(mod.mgIsWorkspaceTabId('mire:topics'), true)
+  assert.equal(mod.mgIsWorkspaceTabId('mire:routines'), true)
+  assert.equal(mod.mgIsWorkspaceTabId('hermes-reflex:board'), true)
+  assert.equal(mod.mgIsWorkspaceTabId('session:20261212_01'), false)
+  assert.equal(mod.mgIsWorkspaceTabId(''), false)
+})

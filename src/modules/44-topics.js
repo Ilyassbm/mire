@@ -84,8 +84,13 @@ function mgTopicForTab(tabId, tabTitle, sessionsMap, topics) {
   return null
 }
 
+function mgIsWorkspaceTabId(tabId) {
+  const id = String(tabId || '').trim().toLowerCase()
+  return Boolean(id && (id.includes(':topics') || id.includes(':routines') || id.includes(':board') || id.startsWith('mire:') || id.startsWith('hermes-')))
+}
+
 if (typeof TEST !== 'undefined') {
-  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor, mgTopicBadgeKind, mgComputeMenuPosition, mgTopicForTab }
+  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor, mgTopicBadgeKind, mgComputeMenuPosition, mgTopicForTab, mgIsWorkspaceTabId }
 }
 
 const MG_TP_CACHE = {
@@ -1062,38 +1067,69 @@ function mgSyncComposerHint(theme) {
   }
 }
 
-function mgSyncTopicTabs(active) {
-  for (const tab of document.querySelectorAll('[data-zone-tabstrip] [data-tree-tab]')) {
-    if (!tab.isConnected || tab.closest('[data-bb-left-zone], [data-bb-sidebar-tabs], [data-slot="sidebar"]')) continue
-    if (!active) {
-      delete tab.dataset.mgTopicTab
-      tab.style.removeProperty('--mg-tab-color')
-      tab.querySelector('.mg-tp-tab-ic')?.remove()
-      continue
-    }
+function mgSyncTopHeader(active, activeTid) {
+  if (!active) {
+    document.querySelectorAll('[data-mg-topics-hidden-tabs]').forEach(el => {
+      delete el.dataset.mgTopicsHiddenTabs
+      delete el.dataset.mgHasWsTab
+    })
+    document.querySelectorAll('[data-mg-ws-tab]').forEach(el => delete el.dataset.mgWsTab)
+    document.getElementById('mg-tp-hdr-title')?.remove()
+    return
+  }
+
+  let hostStrip = null
+  for (const ts of document.querySelectorAll('[data-zone-tabstrip]')) {
+    if (!ts.isConnected) continue
+    if (ts.closest('[inert], [aria-hidden="true"], [data-bb-left-zone], [data-bb-sidebar-tabs], [data-slot="sidebar"]')) continue
+    const r = ts.getBoundingClientRect?.()
+    if (r && (r.width < 40 || r.height < 12)) continue
+    hostStrip = ts
+    break
+  }
+  if (!hostStrip) return
+
+  hostStrip.dataset.mgTopicsHiddenTabs = '1'
+  let hasActiveWs = false
+  for (const tab of hostStrip.querySelectorAll('[data-tree-tab]')) {
+    if (!tab.isConnected) continue
     const tabId = tab.getAttribute('data-tree-tab') || tab.getAttribute('data-pane-tab-id') || ''
-    const titleEl = tab.querySelector('.truncate')
-    const tabTitle = (titleEl?.textContent || tab.textContent || '').replace(/×$/, '').trim()
-    const topic = mgTopicForTab(tabId, tabTitle, MG_TP_CACHE.sessions, MG_TP_CACHE.topics)
-    if (!topic) {
-      delete tab.dataset.mgTopicTab
-      tab.style.removeProperty('--mg-tab-color')
-      tab.querySelector('.mg-tp-tab-ic')?.remove()
-      continue
+    const isSelected = tab.getAttribute('data-active') === 'true' || tab.getAttribute('aria-selected') === 'true'
+    if (isSelected && mgIsWorkspaceTabId(tabId)) {
+      tab.dataset.mgWsTab = '1'
+      hasActiveWs = true
+    } else {
+      delete tab.dataset.mgWsTab
     }
-    tab.dataset.mgTopicTab = topic.id
-    tab.style.setProperty('--mg-tab-color', topic.color || '#8a8a92')
-    const sig = `${topic.id}:${topic.color}:${topic.emoji}:${topic.avatar?.slice(-12) || ''}`
-    let holder = tab.querySelector('.mg-tp-tab-ic')
-    if (!holder) {
-      holder = document.createElement('span')
-      holder.className = 'mg-tp-tab-ic'
-      tab.prepend(holder)
-    }
-    if (holder.dataset.mgSig !== sig) {
-      holder.dataset.mgSig = sig
-      holder.replaceChildren(mgRenderTopicBadgeEl(topic))
-    }
+  }
+
+  if (hasActiveWs) {
+    hostStrip.dataset.mgHasWsTab = '1'
+    document.getElementById('mg-tp-hdr-title')?.remove()
+    return
+  }
+  delete hostStrip.dataset.mgHasWsTab
+
+  const topicObj = activeTid ? MG_TP_CACHE.topics.find(t => t.id === activeTid) : null
+  const label = topicObj?.name || 'Général'
+  let hdr = document.getElementById('mg-tp-hdr-title')
+  if (!hdr || hdr.parentElement !== hostStrip) {
+    hdr?.remove()
+    hdr = document.createElement('div')
+    hdr.id = 'mg-tp-hdr-title'
+    hostStrip.prepend(hdr)
+    hdr.dataset.mgSig = ''
+  }
+
+  hdr.oncontextmenu = e => mgOpenTopicCtx(e, topicObj || null)
+  const sig = topicObj ? `${topicObj.id}:${label}:${topicObj.color}:${topicObj.emoji}:${topicObj.avatar?.slice(-12) || ''}` : 'general'
+  if (hdr.dataset.mgSig !== sig) {
+    hdr.dataset.mgSig = sig
+    const ic = mgRenderTopicBadgeEl(topicObj)
+    const tx = document.createElement('span')
+    tx.className = 'mg-tp-hdr-name'
+    tx.textContent = label
+    hdr.replaceChildren(ic, tx)
   }
 }
 
@@ -1141,7 +1177,7 @@ function mgClearTopicEnhancements() {
   document.documentElement.style.removeProperty('--mg-topic-color')
   document.getElementById('mg-topics-rail')?.remove()
   document.getElementById('mg-tp-add-btn')?.remove()
-  mgSyncTopicTabs(false)
+  mgSyncTopHeader(false, '')
   mgSyncSidebarSearch(false)
   mgSyncComposerHint(null)
 }
@@ -1156,7 +1192,7 @@ function mgSyncTopicsRail() {
   const curSid = mgCurrentSessionFromState()
   const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
   mgSyncTopicVisuals(activeTid)
-  mgSyncTopicTabs(true)
+  mgSyncTopHeader(true, activeTid)
   mgSyncSidebarSearch(true)
 
   const anchor = mgFindTopicsAnchor()
@@ -1317,11 +1353,11 @@ MODULES.push({
     const mo = new MutationObserver(recs => {
       for (const r of recs) {
         const t = r.target
-        if (t instanceof Element && (t.id === 'mf-live' || t.tagName === 'svg' || t.tagName === 'SVG' || t.classList?.contains('mg-tp-tab-ic') || t.closest?.('[data-slot="thread"]'))) {
+        if (t instanceof Element && (t.id === 'mf-live' || t.id === 'mg-tp-hdr-title' || t.tagName === 'svg' || t.tagName === 'SVG' || t.closest?.('[data-slot="thread"]'))) {
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-tp-add-btn' || n.id === 'mg-topic-ctx' || n.classList?.contains('mg-tp-tab-ic')) continue
+          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-tp-add-btn' || n.id === 'mg-tp-hdr-title' || n.id === 'mg-topic-ctx') continue
           if (n.id === 'bb-pinned-bar' || n.id === 'bb-hero' || n.matches?.('[data-zone-tabstrip], [data-tree-tab], [data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="composer-dock"], [data-composer-surface]')) {
             schedule()
             return
