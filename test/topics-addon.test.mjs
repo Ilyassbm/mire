@@ -81,3 +81,18 @@ test('mgComputeMenuPosition clamps inside viewport and flips transformOrigin nea
     { left: 8, top: 8, origin: 'left top' }
   )
 })
+
+test('mgTopicForTab matches by session map (stripping prefixes) or case-insensitive title', () => {
+  const mod = loadTopicsHelpers()
+  const topics = [
+    { id: 'content', name: 'Content', enabled: true },
+    { id: 'dev', name: 'Dev', enabled: true },
+    { id: 'hidden', name: 'Hidden', enabled: false }
+  ]
+  const map = { sess_123: 'content', sess_dev: 'dev' }
+  assert.equal(mod.mgTopicForTab('session:sess_123', 'New session', map, topics)?.id, 'content')
+  assert.equal(mod.mgTopicForTab('tile:sess_dev', 'Anything', map, topics)?.id, 'dev')
+  assert.equal(mod.mgTopicForTab('unknown_tab', 'dev', {}, topics)?.id, 'dev')
+  assert.equal(mod.mgTopicForTab('unknown_tab', 'Hidden', {}, topics), null)
+  assert.equal(mod.mgTopicForTab('unknown_tab', 'New session', map, topics), null)
+})

@@ -1,11 +1,8 @@
-// ── Mire Topics Add-on (Telegram-Topics UX: Rail + Horizontal Bar, Badges, Tinting & Floating Pill) ──
+// ── Mire Topics Add-on (Variante A · Linear Clean: Compact Branco Header, 1-line Topics, Tab Badges & Context Menu) ──
 // Reads topics from plugin.hermes-topics.* when enabled, supports photo/emoji/colored-bubble badges,
-// instant toggle between Sidebar Rail ('rail') and Top Horizontal Bar ('bar'), topic color tinting,
-// and stays 100% toggleable via Appearance -> Topics sidebar.
+// topic color tinting, tab icons, search cleanup, composer anchoring, and right-click context actions.
+// Zero toggle UI; 100% toggleable via Appearance -> Topics sidebar.
 
-const MG_TP_LAYOUT_KEY = 'mire.topics.layout'
-const MG_ICON_LAYOUT =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>'
 const MG_ICON_PLUS =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="12" height="12"><path d="M12 5v14M5 12h14"/></svg>'
 const MG_ICON_CHAT =
@@ -65,8 +62,30 @@ function mgComputeMenuPosition(x, y, menuW, menuH, viewW, viewH, margin = 8) {
   return { left, top, origin }
 }
 
+function mgTopicForTab(tabId, tabTitle, sessionsMap, topics) {
+  const list = Array.isArray(topics) ? topics : []
+  const rawId = String(tabId || '').trim()
+  const cleanSid = rawId.replace(/^(?:session|chat|tile):/i, '').trim()
+  const candidates = cleanSid && cleanSid !== rawId ? [cleanSid, rawId] : rawId ? [rawId] : []
+  if (sessionsMap && typeof sessionsMap === 'object') {
+    for (const key of candidates) {
+      const boundId = String(sessionsMap[key] || '').trim()
+      if (boundId) {
+        const hit = list.find(t => t && t.enabled !== false && t.id === boundId)
+        if (hit) return hit
+      }
+    }
+  }
+  const titleNorm = String(tabTitle || '').trim().toLowerCase()
+  if (titleNorm) {
+    const byName = list.find(t => t && t.enabled !== false && String(t.name || '').trim().toLowerCase() === titleNorm)
+    if (byName) return byName
+  }
+  return null
+}
+
 if (typeof TEST !== 'undefined') {
-  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor, mgTopicBadgeKind, mgComputeMenuPosition }
+  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor, mgTopicBadgeKind, mgComputeMenuPosition, mgTopicForTab }
 }
 
 const MG_TP_CACHE = {
@@ -80,8 +99,6 @@ const MG_TP_CACHE = {
 }
 
 let mgTpRetryT = 0
-let mgTpPillMenuEl = null
-let mgTpPillMenuCleanup = null
 let mgTpCtxEl = null
 let mgTpCtxCleanup = null
 let mgTpPendingIntent = null
@@ -669,22 +686,6 @@ function mgOpenTopicsManager(detail = null) {
   mgOpenBuiltInTopicsWorkspace(detail)
 }
 
-function mgTopicsLayout() {
-  try {
-    return window.localStorage?.getItem(MG_TP_LAYOUT_KEY) === 'bar' ? 'bar' : 'rail'
-  } catch {
-    return 'rail'
-  }
-}
-
-function mgToggleTopicsLayout() {
-  const next = mgTopicsLayout() === 'bar' ? 'rail' : 'bar'
-  try {
-    window.localStorage?.setItem(MG_TP_LAYOUT_KEY, next)
-  } catch {}
-  mgSyncTopicsRail()
-}
-
 function mgRenderTopicBadgeEl(topic) {
   const wrap = document.createElement('span')
   const kind = mgTopicBadgeKind(topic)
@@ -715,18 +716,6 @@ function mgRenderTopicBadgeEl(topic) {
   b.textContent = String(topic.name || topic.id || 't').trim().slice(0, 1).toLowerCase()
   wrap.appendChild(b)
   return wrap
-}
-
-function mgCloseTopicPillMenu() {
-  mgTpPillMenuCleanup?.()
-  mgTpPillMenuCleanup = null
-  mgTpPillMenuEl?.remove()
-  mgTpPillMenuEl = null
-  const pill = document.getElementById('mg-topic-pill')
-  if (pill) {
-    pill.dataset.mgOpen = '0'
-    pill.setAttribute('aria-expanded', 'false')
-  }
 }
 
 function mgCloseTopicCtx() {
@@ -787,7 +776,6 @@ async function mgDeleteTopicById(id) {
 function mgOpenTopicCtx(e, topicObj) {
   e.preventDefault()
   e.stopPropagation()
-  mgCloseTopicPillMenu()
   mgCloseTopicCtx()
 
   const menu = document.createElement('div')
@@ -841,8 +829,6 @@ function mgOpenTopicCtx(e, topicObj) {
     addSep()
   }
 
-  const nextLabel = mgTopicsLayout() === 'bar' ? 'Switch to Sidebar' : 'Switch to Top Tabs'
-  addItem(MG_ICON_LAYOUT, nextLabel, () => mgToggleTopicsLayout())
   addItem(MG_ICON_PLUS, 'New topic…', () => {
     mgOpenTopicsManager({ create: true })
   })
@@ -1045,104 +1031,69 @@ function mgFindTopicsAnchor() {
   return null
 }
 
-function mgFindThreadPillHost() {
-  const bbPill = document.getElementById('bb-pill')
-  if (bbPill && bbPill.isConnected && bbPill.parentElement && !bbPill.closest('[inert], [aria-hidden="true"]')) {
-    return bbPill.parentElement
+function mgSyncSidebarSearch(active) {
+  for (const inp of document.querySelectorAll('[data-bb-left-zone] input[placeholder]')) {
+    if (!inp.isConnected) continue
+    if (active) {
+      if (inp.dataset.mgOrigPh === undefined) {
+        inp.dataset.mgOrigPh = inp.getAttribute('placeholder') || ''
+      }
+      if (inp.placeholder !== 'Search…') inp.placeholder = 'Search…'
+    } else if (inp.dataset.mgOrigPh !== undefined) {
+      if (inp.placeholder !== inp.dataset.mgOrigPh) inp.placeholder = inp.dataset.mgOrigPh
+      delete inp.dataset.mgOrigPh
+    }
   }
-  for (const thread of document.querySelectorAll('[data-slot="thread"]')) {
-    if (!thread.isConnected || thread.closest('[inert], [aria-hidden="true"]')) continue
-    thread.setAttribute('data-mg-topic-host', '')
-    return thread
-  }
-  return null
 }
 
-function mgOpenTopicPillMenu(pill, currentId) {
-  mgCloseTopicCtx()
-  if (mgTpPillMenuEl && mgTpPillMenuEl.isConnected) {
-    mgCloseTopicPillMenu()
-    return
-  }
-
-  const menu = document.createElement('div')
-  menu.id = 'mg-topic-pill-menu'
-  menu.setAttribute('role', 'menu')
-
-  const head = document.createElement('div')
-  head.className = 'mg-tpm-head'
-  head.textContent = 'Switch topic for this chat'
-  menu.appendChild(head)
-
-  const addOpt = (topicObj, name) => {
-    const id = topicObj?.id || ''
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = 'mg-tpm-opt'
-    b.dataset.mgCur = currentId === id ? '1' : '0'
-    const ic = mgRenderTopicBadgeEl(topicObj)
-    const tx = document.createElement('span')
-    tx.style.flex = '1'
-    tx.textContent = name
-    b.append(ic, tx)
-    b.onclick = e => {
-      e.preventDefault()
-      e.stopPropagation()
-      mgCloseTopicPillMenu()
-      void mgRebindCurrentSession(id)
+function mgSyncComposerHint(theme) {
+  const hint = theme?.name ? `Message ${theme.name}…` : ''
+  for (const ta of document.querySelectorAll('[data-slot="composer-dock"] textarea, [data-composer-surface] textarea')) {
+    if (!ta.isConnected || ta.closest('[inert], [aria-hidden="true"]')) continue
+    if (hint) {
+      if (ta.dataset.mgOrigPh === undefined) {
+        ta.dataset.mgOrigPh = ta.getAttribute('placeholder') || ''
+      }
+      if (ta.placeholder !== hint) ta.placeholder = hint
+    } else if (ta.dataset.mgOrigPh !== undefined) {
+      if (ta.placeholder !== ta.dataset.mgOrigPh) ta.placeholder = ta.dataset.mgOrigPh
+      delete ta.dataset.mgOrigPh
     }
-    menu.appendChild(b)
   }
+}
 
-  addOpt(null, 'Général (default)')
-  for (const t of MG_TP_CACHE.topics) {
-    addOpt(t, t.name)
-  }
-
-  const sep = document.createElement('div')
-  sep.className = 'mg-tpm-sep'
-  menu.appendChild(sep)
-
-  const mgr = document.createElement('button')
-  mgr.type = 'button'
-  mgr.className = 'mg-tpm-opt'
-  mgr.textContent = 'Customize / Manage Topics…'
-  mgr.onclick = e => {
-    e.preventDefault()
-    e.stopPropagation()
-    mgCloseTopicPillMenu()
-    mgOpenTopicsManager(currentId ? { editId: currentId } : null)
-  }
-  menu.appendChild(mgr)
-
-  document.body.appendChild(menu)
-  mgTpPillMenuEl = menu
-  pill.dataset.mgOpen = '1'
-  pill.setAttribute('aria-expanded', 'true')
-
-  const pr = pill.getBoundingClientRect()
-  const mw = menu.offsetWidth || 205
-  const left = Math.max(10, Math.min(window.innerWidth - mw - 10, pr.left + pr.width / 2 - mw / 2))
-  menu.style.left = `${Math.round(left)}px`
-  menu.style.top = `${Math.round(pr.bottom + 6)}px`
-
-  const onOutside = e => {
-    if (!(e.target instanceof Element)) return
-    if (menu.contains(e.target) || pill.contains(e.target)) return
-    mgCloseTopicPillMenu()
-  }
-  const onEsc = e => {
-    if (e.key === 'Escape') mgCloseTopicPillMenu()
-  }
-  const tid = window.setTimeout(() => {
-    document.addEventListener('pointerdown', onOutside, true)
-    document.addEventListener('keydown', onEsc, true)
-  }, 0)
-
-  mgTpPillMenuCleanup = () => {
-    window.clearTimeout(tid)
-    document.removeEventListener('pointerdown', onOutside, true)
-    document.removeEventListener('keydown', onEsc, true)
+function mgSyncTopicTabs(active) {
+  for (const tab of document.querySelectorAll('[data-zone-tabstrip] [data-tree-tab]')) {
+    if (!tab.isConnected || tab.closest('[data-bb-left-zone], [data-bb-sidebar-tabs], [data-slot="sidebar"]')) continue
+    if (!active) {
+      delete tab.dataset.mgTopicTab
+      tab.style.removeProperty('--mg-tab-color')
+      tab.querySelector('.mg-tp-tab-ic')?.remove()
+      continue
+    }
+    const tabId = tab.getAttribute('data-tree-tab') || tab.getAttribute('data-pane-tab-id') || ''
+    const titleEl = tab.querySelector('.truncate')
+    const tabTitle = (titleEl?.textContent || tab.textContent || '').replace(/×$/, '').trim()
+    const topic = mgTopicForTab(tabId, tabTitle, MG_TP_CACHE.sessions, MG_TP_CACHE.topics)
+    if (!topic) {
+      delete tab.dataset.mgTopicTab
+      tab.style.removeProperty('--mg-tab-color')
+      tab.querySelector('.mg-tp-tab-ic')?.remove()
+      continue
+    }
+    tab.dataset.mgTopicTab = topic.id
+    tab.style.setProperty('--mg-tab-color', topic.color || '#8a8a92')
+    const sig = `${topic.id}:${topic.color}:${topic.emoji}:${topic.avatar?.slice(-12) || ''}`
+    let holder = tab.querySelector('.mg-tp-tab-ic')
+    if (!holder) {
+      holder = document.createElement('span')
+      holder.className = 'mg-tp-tab-ic'
+      tab.prepend(holder)
+    }
+    if (holder.dataset.mgSig !== sig) {
+      holder.dataset.mgSig = sig
+      holder.replaceChildren(mgRenderTopicBadgeEl(topic))
+    }
   }
 }
 
@@ -1154,8 +1105,7 @@ function mgSyncTopicVisuals(activeTid) {
   if (!theme) {
     delete root.dataset.mgActiveTopic
     root.style.removeProperty('--mg-topic-color')
-    mgCloseTopicPillMenu()
-    document.getElementById('mg-topic-pill')?.remove()
+    mgSyncComposerHint(null)
     return
   }
 
@@ -1163,168 +1113,52 @@ function mgSyncTopicVisuals(activeTid) {
     root.dataset.mgActiveTopic = theme.id
   }
   root.style.setProperty('--mg-topic-color', theme.color)
+  mgSyncComposerHint(theme)
+}
 
-  const hostEl = mgFindThreadPillHost()
-  if (!hostEl) return
-
-  let pill = document.getElementById('mg-topic-pill')
-  if (!pill || pill.parentElement !== hostEl) {
-    pill?.remove()
-    pill = document.createElement('button')
-    pill.id = 'mg-topic-pill'
-    pill.type = 'button'
-    pill.setAttribute('aria-haspopup', 'menu')
-    pill.setAttribute('aria-expanded', 'false')
-    pill.onclick = e => {
+function mgCreateAddTopicBtn() {
+  let btn = document.getElementById('mg-tp-add-btn')
+  if (!btn) {
+    btn = document.createElement('button')
+    btn.id = 'mg-tp-add-btn'
+    btn.type = 'button'
+    btn.className = 'mg-tp-lbtn'
+    btn.title = 'New topic'
+    btn.setAttribute('aria-label', 'New topic')
+    btn.innerHTML = MG_ICON_PLUS
+    btn.onclick = e => {
       e.preventDefault()
       e.stopPropagation()
-      const cur = document.documentElement.dataset.mgActiveTopic || ''
-      mgOpenTopicPillMenu(pill, cur)
+      mgOpenTopicsManager({ create: true })
     }
-    pill.oncontextmenu = e => {
-      const cur = document.documentElement.dataset.mgActiveTopic || ''
-      const curTopic = cur ? MG_TP_CACHE.topics.find(t => t.id === cur) || null : null
-      mgOpenTopicCtx(e, curTopic)
-    }
-    hostEl.appendChild(pill)
-    pill.dataset.mgSig = ''
   }
-
-  const sig = `${theme.id}:${theme.name}:${theme.color}:${theme.emoji}:${theme.avatar.slice(-16)}`
-  if (pill.dataset.mgSig !== sig) {
-    pill.dataset.mgSig = sig
-    const ic = mgRenderTopicBadgeEl(theme)
-    const name = document.createElement('span')
-    name.className = 'mg-tp-pill-name'
-    name.textContent = theme.name
-    const chev = document.createElement('span')
-    chev.className = 'mg-tp-pill-chev'
-    chev.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><path d="m6 9 6 6 6-6"/></svg>'
-    pill.replaceChildren(ic, name, chev)
-  }
+  return btn
 }
 
-function mgFindTabstripHost() {
-  for (const ts of document.querySelectorAll('[data-zone-tabstrip]')) {
-    if (!ts.isConnected) continue
-    if (ts.closest('[inert], [aria-hidden="true"], [data-bb-left-zone], [data-bb-sidebar-tabs], [data-slot="sidebar"]')) continue
-    const r = ts.getBoundingClientRect?.()
-    if (r && (r.width < 40 || r.height < 12)) continue
-    return ts
-  }
-  return mgFindThreadPillHost()
-}
-
-function mgClearTabstripFlag() {
-  document.querySelectorAll('[data-mg-topics-tabstrip]').forEach(el => el.removeAttribute('data-mg-topics-tabstrip'))
-}
-
-function mgRenderTopBar(activeTid) {
+function mgClearTopicEnhancements() {
+  delete document.documentElement.dataset.mgTopicsActive
+  delete document.documentElement.dataset.mgActiveTopic
+  document.documentElement.style.removeProperty('--mg-topic-color')
   document.getElementById('mg-topics-rail')?.remove()
-  const hostEl = mgFindTabstripHost()
-  if (!hostEl) {
-    mgClearTabstripFlag()
-    return
-  }
-  mgClearTabstripFlag()
-  hostEl.setAttribute('data-mg-topics-tabstrip', '1')
-  let bar = document.getElementById('mg-topics-bar')
-  if (!bar || bar.parentElement !== hostEl) {
-    bar?.remove()
-    bar = document.createElement('nav')
-    bar.id = 'mg-topics-bar'
-    bar.setAttribute('aria-label', 'Topics bar')
-    hostEl.prepend(bar)
-    bar.dataset.mgSig = ''
-  }
-
-  const sig = `bar|${activeTid}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}:${t.emoji}:${t.avatar?.slice(-12) || ''}`).join(',')}`
-  if (bar.dataset.mgSig === sig) return
-  bar.dataset.mgSig = sig
-
-  const items = []
-  const lbtn = document.createElement('button')
-  lbtn.type = 'button'
-  lbtn.className = 'mg-tp-lbtn'
-  lbtn.title = 'Switch to vertical sidebar list'
-  lbtn.innerHTML = MG_ICON_LAYOUT
-  lbtn.onclick = e => {
-    e.preventDefault()
-    e.stopPropagation()
-    mgToggleTopicsLayout()
-  }
-  items.push(lbtn)
-
-  const addTab = (topicObj, label) => {
-    const id = topicObj?.id || ''
-    const tab = document.createElement('button')
-    tab.type = 'button'
-    tab.className = 'mg-tpb-tab'
-    tab.dataset.mgOn = activeTid === id ? '1' : '0'
-    tab.title = topicObj?.mission ? `${label} — ${topicObj.mission}` : label
-    tab.append(mgRenderTopicBadgeEl(topicObj))
-    const tx = document.createElement('span')
-    tx.textContent = label
-    tab.appendChild(tx)
-    tab.onclick = e => {
-      e.preventDefault()
-      e.stopPropagation()
-      void mgActivateTopic(id, false)
-    }
-    tab.oncontextmenu = e => mgOpenTopicCtx(e, topicObj)
-    items.push(tab)
-  }
-
-  addTab(null, 'Général')
-  for (const t of MG_TP_CACHE.topics) addTab(t, t.name)
-
-  const sep = document.createElement('span')
-  sep.className = 'mg-tpb-sep'
-  items.push(sep)
-
-  const newBtn = document.createElement('button')
-  newBtn.type = 'button'
-  newBtn.className = 'mg-tp-lbtn'
-  newBtn.title = 'New chat in active topic'
-  newBtn.setAttribute('aria-label', 'New chat in active topic')
-  newBtn.innerHTML = MG_ICON_PLUS
-  newBtn.onclick = e => {
-    e.preventDefault()
-    e.stopPropagation()
-    void mgActivateTopic(activeTid, true)
-  }
-  items.push(newBtn)
-
-  bar.replaceChildren(...items)
+  document.getElementById('mg-tp-add-btn')?.remove()
+  mgSyncTopicTabs(false)
+  mgSyncSidebarSearch(false)
+  mgSyncComposerHint(null)
 }
 
 function mgSyncTopicsRail() {
   if (!mgTopicsEnabled() || !MG_TP_CACHE.available || !MG_TP_CACHE.topics.length) {
-    document.getElementById('mg-topics-rail')?.remove()
-    document.getElementById('mg-topics-bar')?.remove()
-    mgClearTabstripFlag()
-    delete document.documentElement.dataset.mgTopicsLayout
-    mgSyncTopicVisuals('')
+    mgClearTopicEnhancements()
     return
   }
 
+  document.documentElement.dataset.mgTopicsActive = '1'
   const curSid = mgCurrentSessionFromState()
   const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
   mgSyncTopicVisuals(activeTid)
+  mgSyncTopicTabs(true)
+  mgSyncSidebarSearch(true)
 
-  const layout = mgTopicsLayout()
-  if (document.documentElement.dataset.mgTopicsLayout !== layout) {
-    document.documentElement.dataset.mgTopicsLayout = layout
-  }
-
-  if (layout === 'bar') {
-    mgRenderTopBar(activeTid)
-    return
-  }
-
-  document.getElementById('mg-topics-bar')?.remove()
-  mgClearTabstripFlag()
   const anchor = mgFindTopicsAnchor()
   if (!anchor || !anchor.parent) return
 
@@ -1346,65 +1180,62 @@ function mgSyncTopicsRail() {
     rail.dataset.mgSig = ''
   }
 
-  const sig = `rail|${activeTid}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}:${t.emoji}:${t.avatar?.slice(-12) || ''}`).join(',')}`
+  // Mount + New Topic button inside Branco's compact header (#bb-pinned-bar) when available.
+  const pinnedBar = document.querySelector('[data-slot="bots-roster"] #bb-pinned-bar:not([data-bb-multi])')
+  const addBtn = mgCreateAddTopicBtn()
+  const mountedInHeader = Boolean(pinnedBar && pinnedBar.isConnected)
+  if (mountedInHeader && addBtn.parentElement !== pinnedBar) {
+    pinnedBar.appendChild(addBtn)
+  }
+
+  const openKeys = MG_TP_CACHE.topics.filter(t => MG_TP_CACHE.activeByTopic?.[t.id]).map(t => t.id).join(',')
+  const sig = `rail|${activeTid}|${mountedInHeader ? 1 : 0}|${openKeys}|${MG_TP_CACHE.topics.map(t => `${t.id}:${t.name}:${t.color}:${t.emoji}:${t.avatar?.slice(-12) || ''}`).join(',')}`
   if (rail.dataset.mgSig === sig) return
   rail.dataset.mgSig = sig
 
-  const tools = document.createElement('div')
-  tools.className = 'mg-tp-tools'
-  const lbtn = document.createElement('button')
-  lbtn.type = 'button'
-  lbtn.className = 'mg-tp-lbtn'
-  lbtn.title = 'Switch to top horizontal bar'
-  lbtn.setAttribute('aria-label', 'Switch to top horizontal bar')
-  lbtn.innerHTML = MG_ICON_LAYOUT
-  lbtn.onclick = e => {
-    e.preventDefault()
-    e.stopPropagation()
-    mgToggleTopicsLayout()
+  const nodes = []
+  if (!mountedInHeader) {
+    const tools = document.createElement('div')
+    tools.className = 'mg-tp-tools'
+    tools.appendChild(addBtn)
+    nodes.push(tools)
   }
-  const addTopicBtn = document.createElement('button')
-  addTopicBtn.type = 'button'
-  addTopicBtn.className = 'mg-tp-lbtn'
-  addTopicBtn.title = 'New topic'
-  addTopicBtn.setAttribute('aria-label', 'New topic')
-  addTopicBtn.innerHTML = MG_ICON_PLUS
-  addTopicBtn.onclick = e => {
-    e.preventDefault()
-    e.stopPropagation()
-    mgOpenTopicsManager({ create: true })
-  }
-  tools.append(lbtn, addTopicBtn)
 
   const list = document.createElement('div')
   list.className = 'mg-tp-list'
   rail.oncontextmenu = e => {
-    if (e.target === rail || e.target === list || e.target === tools) {
+    if (e.target === rail || e.target === list) {
       mgOpenTopicCtx(e, undefined)
     }
   }
 
   const addRow = (topicObj, name) => {
     const id = topicObj?.id || ''
+    const isActive = activeTid === id
+    const hasOpen = Boolean(id && MG_TP_CACHE.activeByTopic?.[id])
     const row = document.createElement('div')
     row.className = 'mg-tp-row'
-    row.dataset.mgOn = activeTid === id ? '1' : '0'
+    row.dataset.mgOn = isActive ? '1' : '0'
     row.oncontextmenu = e => mgOpenTopicCtx(e, topicObj)
 
     const main = document.createElement('button')
     main.type = 'button'
     main.className = 'mg-tp-main'
+    main.title = topicObj?.mission ? `${name} — ${topicObj.mission}` : `${name} — Agent principal · mémoire partagée`
     const ic = mgRenderTopicBadgeEl(topicObj)
     const tx = document.createElement('span')
     tx.className = 'mg-tp-tx'
     const lbl = document.createElement('span')
     lbl.className = 'mg-tp-name'
     lbl.textContent = name
-    const sub = document.createElement('span')
-    sub.className = 'mg-tp-sub'
-    sub.textContent = topicObj?.mission || 'Agent principal · mémoire partagée'
-    tx.append(lbl, sub)
+    tx.appendChild(lbl)
     main.append(ic, tx)
+    if (hasOpen) {
+      const dot = document.createElement('span')
+      dot.className = 'mg-tp-open-dot'
+      dot.style.background = topicObj.color || 'var(--mg-text-3)'
+      main.appendChild(dot)
+    }
     main.onclick = e => {
       e.preventDefault()
       e.stopPropagation()
@@ -1432,7 +1263,8 @@ function mgSyncTopicsRail() {
     addRow(t, t.name)
   }
 
-  rail.replaceChildren(tools, list)
+  nodes.push(list)
+  rail.replaceChildren(...nodes)
 }
 
 MODULES.push({
@@ -1485,16 +1317,16 @@ MODULES.push({
     const mo = new MutationObserver(recs => {
       for (const r of recs) {
         const t = r.target
-        if (t instanceof Element && (t.id === 'mf-live' || t.tagName === 'svg' || t.tagName === 'SVG' || t.closest?.('[data-slot="thread"]'))) {
+        if (t instanceof Element && (t.id === 'mf-live' || t.tagName === 'svg' || t.tagName === 'SVG' || t.classList?.contains('mg-tp-tab-ic') || t.closest?.('[data-slot="thread"]'))) {
           continue
         }
         for (const n of r.addedNodes) {
-          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-topics-bar' || n.id === 'mg-topic-pill' || n.id === 'mg-topic-pill-menu' || n.id === 'mg-topic-ctx') continue
-          if (n.id === 'bb-pill' || n.matches?.('[data-zone-tabstrip], [data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="thread"]')) {
+          if (n.nodeType !== 1 || n.id === 'mg-topics-rail' || n.id === 'mg-tp-add-btn' || n.id === 'mg-topic-ctx' || n.classList?.contains('mg-tp-tab-ic')) continue
+          if (n.id === 'bb-pinned-bar' || n.id === 'bb-hero' || n.matches?.('[data-zone-tabstrip], [data-tree-tab], [data-slot="sidebar"], [data-slot="sidebar-content"], [data-bb-left-zone], [data-slot="bots-roster"], [data-slot="composer-dock"], [data-composer-surface]')) {
             schedule()
             return
           }
-          if (n.childElementCount > 0 && n.querySelector?.('[data-zone-tabstrip], [data-slot="sidebar-content"], [data-slot="bots-roster"], #bb-pill')) {
+          if (n.childElementCount > 0 && n.querySelector?.('[data-zone-tabstrip], [data-tree-tab], [data-slot="sidebar-content"], [data-slot="bots-roster"], #bb-pinned-bar, [data-slot="composer-dock"], [data-composer-surface]')) {
             schedule()
             return
           }
@@ -1518,15 +1350,8 @@ MODULES.push({
         mgTpRetryT = 0
       }
       for (const fn of cleanups) { try { fn() } catch {} }
-      mgCloseTopicPillMenu()
       mgCloseTopicCtx()
-      delete document.documentElement.dataset.mgActiveTopic
-      delete document.documentElement.dataset.mgTopicsLayout
-      document.documentElement.style.removeProperty('--mg-topic-color')
-      mgClearTabstripFlag()
-      document.getElementById('mg-topics-rail')?.remove()
-      document.getElementById('mg-topics-bar')?.remove()
-      document.getElementById('mg-topic-pill')?.remove()
+      mgClearTopicEnhancements()
     }
   }
 })

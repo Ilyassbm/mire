@@ -726,7 +726,7 @@ function visibleAdd() {
 // unreliable — the Sessions/Bots strip is hidden). Sessions keeps the shell menu.
 function rosterTarget(t) {
   if (!(t instanceof Element)) return null
-  if (t.closest('[data-roster-key], [data-bb-group-row], [data-slot="bots-section-heading"], #bb-hero, #bb-pinned-bar, .bb-pinned-group, #mg-topics-rail, #mg-topics-bar, #mg-topic-ctx, #mg-topic-pill, #mg-topic-pill-menu, [role="menu"], input, textarea')) return null
+  if (t.closest('[data-roster-key], [data-bb-group-row], [data-slot="bots-section-heading"], #bb-hero, #bb-pinned-bar, .bb-pinned-group, #mg-topics-rail, #mg-topic-ctx, #mg-tp-add-btn, [role="menu"], input, textarea')) return null
   // Never steal right-clicks from native group-chat rows or action buttons inside the roster.
   const btn = t.closest('button')
   if (btn && (btn.querySelector('.codicon-organization, [data-avatar-stack]') || btn.closest('[data-slot="bots-roster"]'))) return null
