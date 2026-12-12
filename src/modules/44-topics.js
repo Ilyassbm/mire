@@ -91,29 +91,65 @@ async function mgActivateTopic(topicId, forceNew = false) {
   const tid = String(topicId || '').trim()
   const activeSid = !forceNew && tid ? String(MG_TP_CACHE.activeByTopic?.[tid] || '') : ''
 
-  try {
-    if (activeSid && typeof sdk.host?.openSession === 'function') {
+  if (activeSid && typeof sdk.host?.openSession === 'function') {
+    try {
       await sdk.host.openSession(activeSid, { intent: 'tab', profile: 'default' })
       MG_TP_CACHE.armedTopicId = ''
       mgSyncTopicsRail()
       return
+    } catch {
+      // Stale session id — fall through to create a fresh session for this topic
+      if (MG_TP_CACHE.activeByTopic) delete MG_TP_CACHE.activeByTopic[tid]
     }
+  }
+
+  try {
     await sdk.host?.request?.('plugin.hermes-topics.arm_next', { profile: 'default', topic_id: tid }, 6000)
     MG_TP_CACHE.armedTopicId = tid
-    sdk.host?.navigate?.('/')
-    mgSyncTopicsRail()
+
+    const created = await sdk.host?.request?.('session.create', { profile: 'default' }, 8000)
+    const runtimeId = String(created?.session_id || '').trim()
+    const storedId = String(created?.stored_session_id || runtimeId).trim()
+
+    if (storedId) {
+      if (tid) {
+        const topic = MG_TP_CACHE.topics.find(t => t.id === tid)
+        await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: storedId, topic_id: tid }, 6000).catch(() => null)
+        if (runtimeId && runtimeId !== storedId) {
+          await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: runtimeId, topic_id: tid }, 6000).catch(() => null)
+        }
+        MG_TP_CACHE.activeByTopic[tid] = storedId
+        MG_TP_CACHE.sessions[storedId] = tid
+        if (runtimeId) MG_TP_CACHE.sessions[runtimeId] = tid
+        if (topic?.name && runtimeId) {
+          await sdk.host?.request?.('session.title', { profile: 'default', session_id: runtimeId, title: `${topic.name}` }, 6000).catch(() => null)
+        }
+      } else if (runtimeId) {
+        await sdk.host?.request?.('session.title', { profile: 'default', session_id: runtimeId, title: 'Général' }, 6000).catch(() => null)
+      }
+
+      MG_TP_CACHE.armedTopicId = ''
+      if (typeof sdk.host?.openSession === 'function') {
+        await sdk.host.openSession(storedId, { intent: 'tab', profile: 'default' })
+      } else {
+        sdk.host?.navigate?.(`/${encodeURIComponent(storedId)}`)
+      }
+      mgSyncTopicsRail()
+      return
+    }
   } catch {
-    // ignore if backend unavailable
+    // Fallback below
   }
+
+  sdk.host?.navigate?.('/')
+  mgSyncTopicsRail()
 }
 
 function mgFindTopicsAnchor() {
+  // Never insert inside React's [data-slot="bots-roster"] (reconciliation pushes unknown nodes to the end).
+  // Mount right BEFORE [data-slot="bots-roster"] as a stable sibling in the parent flex/scroll column.
   for (const roster of document.querySelectorAll('[data-slot="bots-roster"]')) {
     if (!roster.isConnected || roster.closest('[inert], [aria-hidden="true"]')) continue
-    const bar = roster.querySelector('#bb-pinned-bar')
-    if (bar && bar.parentElement === roster) {
-      return { parent: roster, before: bar.nextElementSibling }
-    }
     if (roster.parentElement) {
       return { parent: roster.parentElement, before: roster }
     }
@@ -139,7 +175,8 @@ function mgSyncTopicsRail() {
   if (!anchor || !anchor.parent) return
 
   let rail = document.getElementById('mg-topics-rail')
-  if (!rail || rail.parentElement !== anchor.parent || (anchor.before && rail.nextElementSibling !== anchor.before)) {
+  const wrongPos = !rail || rail.parentElement !== anchor.parent || (anchor.before && rail.nextElementSibling !== anchor.before)
+  if (wrongPos) {
     rail?.remove()
     rail = document.createElement('section')
     rail.id = 'mg-topics-rail'
@@ -147,7 +184,7 @@ function mgSyncTopicsRail() {
     if (anchor.before && anchor.before.parentElement === anchor.parent) {
       anchor.parent.insertBefore(rail, anchor.before)
     } else {
-      anchor.parent.appendChild(rail)
+      anchor.parent.prepend(rail)
     }
     rail.dataset.mgSig = ''
   }
