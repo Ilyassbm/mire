@@ -54,10 +54,6 @@ html[data-mg-topics="off"] #mg-topic-ctx {
 }
 
 /* ── 1. Compact Horizontal Branco Header + Seamless Sidebar Rail (#mg-topics-rail) ── */
-html[data-mg-topics-active="1"] [data-bb-left-zone] button:has(.codicon-list-filter) {
-  display: none !important;
-}
-
 html[data-mg-topics-active="1"] [data-slot="bots-roster"] {
   flex: 0 0 auto !important;
   height: auto !important;

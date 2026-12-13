@@ -334,253 +334,17 @@ MODULES.push({
       }
     }
 
-    // 1b. Global "Working / Waiting on you" status pill (hidden at rest)
-    const statusPill = document.createElement('button')
-    statusPill.id = 'mg-global-status'
-    statusPill.type = 'button'
-    statusPill.hidden = true
-    statusPill.innerHTML = '<span class="mg-gs-dot" aria-hidden="true"></span><span class="mg-gs-tx"></span>'
-    document.body.appendChild(statusPill)
-
-    let statusItems = []
-    let statusMenuCleanup = null
-
-    const closeStatusMenu = () => {
-      statusMenuCleanup?.()
-      statusMenuCleanup = null
-      document.getElementById('mg-global-status-menu')?.remove()
-    }
-
-    const collectStatusItems = () => {
-      const items = []
-      const seenKeys = new Set()
-
-      // Only real pending approval cards inside threads (never composer controls)
-      for (const card of document.querySelectorAll('[data-slot="tool-approval"], [data-slot="tool-approval-card"]')) {
-        if (card.closest('form, [data-slot="room-composer-surface"]')) {
-          continue
-        }
-
-        if (!card.querySelector('button:not(:disabled)')) {
-          continue
-        }
-
-        const thread = card.closest('[data-slot="thread"]')
-        const key = `wait:${items.length}`
-
-        seenKeys.add(key)
-        items.push({
-          focus: () => {
-            if (!card.offsetParent && thread) {
-              const targetAttr = thread.closest('[data-composer-target]')?.getAttribute('data-composer-target') || ''
-              const sid = targetAttr.startsWith('tile:') ? targetAttr.slice(5) : ''
-
-              if (sid && typeof sdk.host?.openSession === 'function') {
-                void sdk.host.openSession(sid, { intent: 'tab' }).catch(() => {})
-              }
-            }
-
-            card.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          },
-          kind: 'waiting',
-          label: 'Approval needed',
-          meta: 'Review'
-        })
-      }
-
-      // Active bots in roster (including hidden hero source)
-      for (const row of document.querySelectorAll('[data-roster-key]')) {
-        if (!row.querySelector('[data-hb-mood="work"], [data-hb-mood="think"], [role="status"][aria-label="Session running"]')) {
-          continue
-        }
-
-        const rk = row.getAttribute('data-roster-key') || ''
-        const isHero = row.hasAttribute('data-bb-hero-src')
-        const name = (isHero ? document.querySelector('#bb-hero .bb-hero-name')?.textContent : row.querySelector('.truncate.font-medium')?.textContent)?.trim() || rk.split('::').pop() || 'Bot'
-        const key = `bot:${rk || name}`
-
-        if (seenKeys.has(key)) {
-          continue
-        }
-
-        seenKeys.add(key)
-        items.push({
-          focus: () => {
-            const target = isHero ? document.getElementById('bb-hero') || row : row
-
-            target.click()
-          },
-          kind: 'working',
-          label: name,
-          meta: 'Working'
-        })
-      }
-
-      // Active sessions in Sessions sidebar
-      for (const row of document.querySelectorAll('[data-slot="sidebar"] .row-hover[data-working="true"]')) {
-        const sid = row.querySelector('[data-mf-sid]')?.getAttribute('data-mf-sid') || ''
-        const title = row.querySelector('.hover-marquee-inner')?.textContent?.trim() || 'Active session'
-        const key = `sess:${sid || title}`
-
-        if (seenKeys.has(key)) {
-          continue
-        }
-
-        seenKeys.add(key)
-        items.push({
-          focus: () => {
-            if (sid && typeof sdk.host?.openSession === 'function') {
-              void sdk.host.openSession(sid, { intent: 'tab' }).catch(() => row.click())
-            } else {
-              row.click()
-            }
-          },
-          kind: 'working',
-          label: title,
-          meta: 'Working'
-        })
-      }
-
-      return items
-    }
-
-    const updateGlobalStatus = () => {
-      statusItems = collectStatusItems()
-      const waitCount = statusItems.filter(i => i.kind === 'waiting').length
-      const workCount = statusItems.filter(i => i.kind === 'working').length
-
-      if (!waitCount && !workCount) {
-        statusPill.hidden = true
-        closeStatusMenu()
-        return
-      }
-
-      const parts = []
-
-      if (waitCount) {
-        parts.push(`${waitCount} waiting`)
-      }
-
-      if (workCount) {
-        parts.push(`${workCount} working`)
-      }
-
-      const tx = statusPill.querySelector('.mg-gs-tx')
-      const nextText = parts.join(' · ')
-
-      if (tx && tx.textContent !== nextText) {
-        tx.textContent = nextText
-      }
-
-      statusPill.dataset.kind = waitCount ? 'waiting' : 'working'
-      statusPill.title = statusItems.length === 1 ? `Jump to ${statusItems[0].label}` : 'Show active bots & approvals'
-      statusPill.hidden = false
-    }
-
-    statusPill.onclick = event => {
-      event.preventDefault()
-      event.stopPropagation()
-
-      if (document.getElementById('mg-global-status-menu')) {
-        closeStatusMenu()
-        return
-      }
-
-      updateGlobalStatus()
-
-      if (!statusItems.length) {
-        return
-      }
-
-      if (statusItems.length === 1) {
-        statusItems[0].focus()
-        return
-      }
-
-      const menu = document.createElement('div')
-      menu.id = 'mg-global-status-menu'
-      menu.setAttribute('role', 'menu')
-
-      for (const item of statusItems) {
-        const b = document.createElement('button')
-        b.type = 'button'
-        b.className = 'mg-gsm-item'
-        b.dataset.kind = item.kind
-        b.setAttribute('role', 'menuitem')
-
-        const dot = document.createElement('span')
-        dot.className = 'mg-gsm-dot'
-        const tx = document.createElement('span')
-        tx.className = 'mg-gsm-tx'
-        tx.textContent = item.label
-        const meta = document.createElement('span')
-        meta.className = 'mg-gsm-meta'
-        meta.textContent = item.meta
-        b.append(dot, tx, meta)
-        b.onclick = e => {
-          e.preventDefault()
-          e.stopPropagation()
-          closeStatusMenu()
-          item.focus()
-        }
-        menu.appendChild(b)
-      }
-
-      document.body.appendChild(menu)
-
-      const onDown = e => {
-        if (!menu.contains(e.target) && !statusPill.contains(e.target)) {
-          closeStatusMenu()
-        }
-      }
-      const onKey = e => {
-        if (e.key === 'Escape') {
-          closeStatusMenu()
-        }
-      }
-
-      window.addEventListener('pointerdown', onDown, true)
-      window.addEventListener('keydown', onKey, true)
-      statusMenuCleanup = () => {
-        window.removeEventListener('pointerdown', onDown, true)
-        window.removeEventListener('keydown', onKey, true)
-      }
-    }
-
-    let statusTimer = 0
-    const scheduleStatus = () => {
-      if (statusTimer || document.hidden) {
-        return
-      }
-
-      statusTimer = window.setTimeout(() => {
-        statusTimer = 0
-        updateGlobalStatus()
-      }, 450)
-    }
-
-    const statusIv = window.setInterval(() => {
-      if (!document.hidden) {
-        updateGlobalStatus()
-      }
-    }, 15_000)
-
-    updateGlobalStatus()
-
     const mo = new MutationObserver(records => {
       if (!uxMutationTouchesChrome(records)) {
         return
       }
 
       scheduleJump()
-      scheduleStatus()
     })
 
     mo.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('resize', scheduleJump, { passive: true })
     const unsubSession = sdk.host?.state?.focusedStoredSessionId?.listen?.(scheduleJump)
-    const unsubBusy = sdk.host?.state?.busy?.listen?.(scheduleStatus)
-    const unsubBusyMap = sdk.host?.state?.busyBySession?.listen?.(scheduleStatus)
     scheduleJump()
 
     const onOpenWhatsNew = () => openWhatsNew()
@@ -588,21 +352,15 @@ MODULES.push({
     undo.push(() => {
       window.removeEventListener('mire:open-whats-new', onOpenWhatsNew)
       mo.disconnect()
-      window.clearInterval(statusIv)
-      window.clearTimeout(statusTimer)
       window.removeEventListener('resize', scheduleJump)
       currentViewport?.removeEventListener('scroll', onViewportScroll)
       unsubSession?.()
-      unsubBusy?.()
-      unsubBusyMap?.()
 
       if (raf) {
         window.cancelAnimationFrame(raf)
       }
 
-      closeStatusMenu()
       btn.remove()
-      statusPill.remove()
       closeWhatsNew()
     })
 
