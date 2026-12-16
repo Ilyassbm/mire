@@ -105,3 +105,125 @@ test('mgIsWorkspaceTabId distinguishes workspace plugin tabs from chat tabs', ()
   assert.equal(mod.mgIsWorkspaceTabId('session:20261212_01'), false)
   assert.equal(mod.mgIsWorkspaceTabId(''), false)
 })
+
+test('mgTopicKey and mgIsSupersededOpenError normalize ids and detect superseded opens', () => {
+  const mod = loadTopicsHelpers()
+  assert.equal(mod.mgTopicKey(''), 'general')
+  assert.equal(mod.mgTopicKey('  '), 'general')
+  assert.equal(mod.mgTopicKey('seo'), 'seo')
+  assert.equal(mod.mgIsSupersededOpenError(new Error('Session open was superseded by a newer selection.')), true)
+  assert.equal(mod.mgIsSupersededOpenError(new Error('Network timeout')), false)
+})
+
+test('mgResolveTopicClickAction prevents spurious session creation when switching or re-clicking topics', () => {
+  const mod = loadTopicsHelpers()
+  const sessionsMap = { sess_seo_1: 'seo', sess_seo_2: 'seo', sess_content: 'content' }
+  const activeByTopic = { content: 'sess_content', general: 'sess_gen' }
+
+  // Clicking the already-active named topic on chat surface -> noop
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: 'content',
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic
+      })
+    },
+    { action: 'noop', topicId: 'content', key: 'content', sessionId: 'sess_content' }
+  )
+
+  // Clicking Général while already on an unbound session -> noop
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: '',
+        currentSessionId: 'sess_gen',
+        sessionsMap,
+        activeByTopic
+      })
+    },
+    { action: 'noop', topicId: '', key: 'general', sessionId: 'sess_gen' }
+  )
+
+  // Clicking the same topic while on a workspace tab/page -> open (bring chat to front)
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: 'content',
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic,
+        onChatSurface: false
+      })
+    },
+    { action: 'open', topicId: 'content', key: 'content', sessionId: 'sess_content' }
+  )
+
+  // Clicking Général from Content reopens activeByTopic.general
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: '',
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic
+      })
+    },
+    { action: 'open', topicId: '', key: 'general', sessionId: 'sess_gen' }
+  )
+
+  // Clicking Général when activeByTopic.general is absent falls back to lastGeneralSid
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: '',
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic: { content: 'sess_content' },
+        lastGeneralSid: 'sess_last_gen'
+      })
+    },
+    { action: 'open', topicId: '', key: 'general', sessionId: 'sess_last_gen' }
+  )
+
+  // Clicking a named topic missing from activeByTopic falls back to latest entry in sessionsMap
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: 'seo',
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic
+      })
+    },
+    { action: 'open', topicId: 'seo', key: 'seo', sessionId: 'sess_seo_2' }
+  )
+
+  // Clicking a topic with no existing session anywhere -> create
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: 'dev',
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic
+      })
+    },
+    { action: 'create', topicId: 'dev', key: 'dev', sessionId: '' }
+  )
+
+  // forceNew always creates even when an active session exists
+  assert.deepEqual(
+    {
+      ...mod.mgResolveTopicClickAction({
+        topicId: 'content',
+        forceNew: true,
+        currentSessionId: 'sess_content',
+        sessionsMap,
+        activeByTopic
+      })
+    },
+    { action: 'create', topicId: 'content', key: 'content', sessionId: '' }
+  )
+})

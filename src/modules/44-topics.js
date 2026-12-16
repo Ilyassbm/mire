@@ -84,13 +84,75 @@ function mgTopicForTab(tabId, tabTitle, sessionsMap, topics) {
   return null
 }
 
+function mgTopicKey(topicId) {
+  return String(topicId || '').trim() || 'general'
+}
+
+function mgIsSupersededOpenError(err) {
+  return /superseded/i.test(String(err?.message || err || ''))
+}
+
+function mgResolveTopicClickAction({
+  topicId = '',
+  forceNew = false,
+  currentSessionId = '',
+  sessionsMap = {},
+  activeByTopic = {},
+  lastGeneralSid = '',
+  onChatSurface = true
+} = {}) {
+  const tid = String(topicId || '').trim()
+  const key = mgTopicKey(tid)
+  if (forceNew) {
+    return { action: 'create', topicId: tid, key, sessionId: '' }
+  }
+  const curSid = String(currentSessionId || '').trim()
+  const curTid = curSid ? mgActiveTopicForSession(curSid, sessionsMap, '') : ''
+  if (onChatSurface && curSid && curTid === tid) {
+    return { action: 'noop', topicId: tid, key, sessionId: curSid }
+  }
+  let activeSid = ''
+  if (tid) {
+    activeSid = String(activeByTopic?.[tid] || '').trim()
+    if (!activeSid && sessionsMap && typeof sessionsMap === 'object') {
+      const entries = Object.entries(sessionsMap)
+      for (let i = entries.length - 1; i >= 0; i--) {
+        if (String(entries[i][1] || '').trim() === tid) {
+          activeSid = String(entries[i][0] || '').trim()
+          if (activeSid) break
+        }
+      }
+    }
+  } else {
+    activeSid = String(activeByTopic?.general || lastGeneralSid || '').trim()
+  }
+  if (!activeSid && curSid && curTid === tid) {
+    activeSid = curSid
+  }
+  if (activeSid) {
+    return { action: 'open', topicId: tid, key, sessionId: activeSid }
+  }
+  return { action: 'create', topicId: tid, key, sessionId: '' }
+}
+
 function mgIsWorkspaceTabId(tabId) {
   const id = String(tabId || '').trim().toLowerCase()
   return Boolean(id && (id.includes(':topics') || id.includes(':routines') || id.includes(':board') || id.startsWith('mire:') || id.startsWith('hermes-')))
 }
 
 if (typeof TEST !== 'undefined') {
-  TEST.topics = { mgSortTopics, mgActiveTopicForSession, mgTopicThemeFor, mgTopicBadgeKind, mgComputeMenuPosition, mgTopicForTab, mgIsWorkspaceTabId }
+  TEST.topics = {
+    mgSortTopics,
+    mgActiveTopicForSession,
+    mgTopicThemeFor,
+    mgTopicBadgeKind,
+    mgComputeMenuPosition,
+    mgTopicForTab,
+    mgIsWorkspaceTabId,
+    mgTopicKey,
+    mgIsSupersededOpenError,
+    mgResolveTopicClickAction
+  }
 }
 
 const MG_TP_CACHE = {
@@ -107,6 +169,10 @@ let mgTpRetryT = 0
 let mgTpCtxEl = null
 let mgTpCtxCleanup = null
 let mgTpPendingIntent = null
+let mgTpFetchPromise = null
+let mgLastGeneralSid = ''
+let mgTpActivatingKey = ''
+let mgTpActivateGen = 0
 
 const MG_TP_EMOJIS = [
   '✍️', '🔍', '💻', '📈', '⚙️', '🧠', '🚀', '🎬', '📝', '🎯', '💡', '🔥',
@@ -591,14 +657,24 @@ function MireTopicsWorkspace() {
                   })
                 ]
               }),
-              jsx('div', {
+              jsxs('div', {
                 className: 'mg-tpw-actions',
-                children: jsx('button', {
-                  type: 'button',
-                  className: 'mg-tpw-btn mg-tpw-btn-sm mg-tpw-btn-pri',
-                  onClick: () => void mgActivateTopic('', true),
-                  children: 'New chat'
-                })
+                children: [
+                  jsx('button', {
+                    type: 'button',
+                    className: 'mg-tpw-btn mg-tpw-btn-sm mg-tpw-btn-pri',
+                    onClick: () => void mgActivateTopic('', false),
+                    children: activeByTopic.general ? 'Open' : 'New chat'
+                  }),
+                  activeByTopic.general
+                    ? jsx('button', {
+                        type: 'button',
+                        className: 'mg-tpw-btn mg-tpw-btn-sm',
+                        onClick: () => void mgActivateTopic('', true),
+                        children: '+ New'
+                      })
+                    : null
+                ]
               })
             ]
           }, 'general'),
@@ -884,37 +960,44 @@ function mgOpenTopicCtx(e, topicObj) {
 }
 
 async function mgFetchTopics(force = false) {
-  if (MG_TP_CACHE.loading) return MG_TP_CACHE
+  if (mgTpFetchPromise) {
+    if (!force) return mgTpFetchPromise
+    try { await mgTpFetchPromise } catch {}
+  }
   if (!force && MG_TP_CACHE.loadedAt && Date.now() - MG_TP_CACHE.loadedAt < 15_000) {
     return MG_TP_CACHE
   }
   MG_TP_CACHE.loading = true
-  try {
-    const res = await sdk.host?.request?.('plugin.hermes-topics.list', { profile: 'default' }, 6000)
-    if (res && Array.isArray(res.topics)) {
-      MG_TP_CACHE.topics = mgSortTopics(res.topics)
-      MG_TP_CACHE.activeByTopic = res.active_by_topic && typeof res.active_by_topic === 'object' ? res.active_by_topic : {}
-      MG_TP_CACHE.sessions = res.sessions && typeof res.sessions === 'object' ? res.sessions : {}
-      MG_TP_CACHE.armedTopicId = String(res.pending?.topic_id || '')
-      MG_TP_CACHE.available = true
-      MG_TP_CACHE.loadedAt = Date.now()
-      if (mgTpRetryT) {
-        window.clearTimeout(mgTpRetryT)
-        mgTpRetryT = 0
+  mgTpFetchPromise = (async () => {
+    try {
+      const res = await sdk.host?.request?.('plugin.hermes-topics.list', { profile: 'default' }, 6000)
+      if (res && Array.isArray(res.topics)) {
+        MG_TP_CACHE.topics = mgSortTopics(res.topics)
+        MG_TP_CACHE.activeByTopic = res.active_by_topic && typeof res.active_by_topic === 'object' ? res.active_by_topic : {}
+        MG_TP_CACHE.sessions = res.sessions && typeof res.sessions === 'object' ? res.sessions : {}
+        MG_TP_CACHE.armedTopicId = String(res.pending?.topic_id || '')
+        MG_TP_CACHE.available = true
+        MG_TP_CACHE.loadedAt = Date.now()
+        if (mgTpRetryT) {
+          window.clearTimeout(mgTpRetryT)
+          mgTpRetryT = 0
+        }
       }
+    } catch {
+      MG_TP_CACHE.available = false
+      if (!mgTpRetryT && typeof window !== 'undefined') {
+        mgTpRetryT = window.setTimeout(() => {
+          mgTpRetryT = 0
+          if (mgTopicsEnabled()) void mgFetchTopics(true).then(() => mgSyncTopicsRail())
+        }, 3000)
+      }
+    } finally {
+      MG_TP_CACHE.loading = false
+      mgTpFetchPromise = null
     }
-  } catch {
-    MG_TP_CACHE.available = false
-    if (!mgTpRetryT && typeof window !== 'undefined') {
-      mgTpRetryT = window.setTimeout(() => {
-        mgTpRetryT = 0
-        if (mgTopicsEnabled()) void mgFetchTopics(true).then(() => mgSyncTopicsRail())
-      }, 3000)
-    }
-  } finally {
-    MG_TP_CACHE.loading = false
-  }
-  return MG_TP_CACHE
+    return MG_TP_CACHE
+  })()
+  return mgTpFetchPromise
 }
 
 function mgTopicsEnabled() {
@@ -923,6 +1006,23 @@ function mgTopicsEnabled() {
   } catch {
     return true
   }
+}
+
+function mgIsOnChatSurface() {
+  const raw = String(window.location.hash || window.location.pathname || '').split('?')[0].replace(/^#/, '')
+  const trimmed = raw.replace(/^\/+/, '')
+  if (/^(artifacts|settings|cron|inbox|capabilities|command-center|agents|messaging|connections|webhooks)(?:\/|$)/i.test(trimmed)) {
+    return false
+  }
+  const strip = document.querySelector('[data-zone-tabstrip][data-mg-has-ws-tab="1"]')
+  if (strip && strip.isConnected) return false
+  for (const tab of document.querySelectorAll('[data-zone-tabstrip] [data-tree-tab]')) {
+    if (!tab.isConnected || tab.closest('[inert], [aria-hidden="true"], [data-bb-left-zone], [data-slot="sidebar"]')) continue
+    const selected = tab.getAttribute('data-active') === 'true' || tab.getAttribute('aria-selected') === 'true'
+    const tabId = tab.getAttribute('data-tree-tab') || tab.getAttribute('data-pane-tab-id') || ''
+    if (selected && mgIsWorkspaceTabId(tabId)) return false
+  }
+  return true
 }
 
 function mgCurrentSessionFromState() {
@@ -936,6 +1036,15 @@ function mgCurrentSessionFromState() {
   return trimmed.split('/')[0]
 }
 
+function mgFocusTopicComposer() {
+  for (const ta of document.querySelectorAll('[data-slot="composer-dock"] textarea, [data-composer-surface] textarea')) {
+    if (ta instanceof HTMLTextAreaElement && ta.isConnected && !ta.closest('[inert], [aria-hidden="true"]')) {
+      ta.focus({ preventScroll: true })
+      return
+    }
+  }
+}
+
 async function mgRebindCurrentSession(topicId) {
   const sid = mgCurrentSessionFromState()
   const tid = String(topicId || '').trim()
@@ -944,7 +1053,7 @@ async function mgRebindCurrentSession(topicId) {
     return
   }
   try {
-    await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: sid, topic_id: tid }, 6000)
+    await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: sid, topic_id: tid, set_active: true }, 6000)
     if (tid) {
       MG_TP_CACHE.sessions[sid] = tid
       MG_TP_CACHE.activeByTopic[tid] = sid
@@ -952,6 +1061,8 @@ async function mgRebindCurrentSession(topicId) {
       const prev = MG_TP_CACHE.sessions[sid]
       delete MG_TP_CACHE.sessions[sid]
       if (prev && MG_TP_CACHE.activeByTopic?.[prev] === sid) delete MG_TP_CACHE.activeByTopic[prev]
+      MG_TP_CACHE.activeByTopic.general = sid
+      mgLastGeneralSid = sid
     }
     mgSyncTopicsRail()
   } catch {
@@ -961,20 +1072,66 @@ async function mgRebindCurrentSession(topicId) {
 
 async function mgActivateTopic(topicId, forceNew = false) {
   const tid = String(topicId || '').trim()
-  const activeSid = !forceNew && tid ? String(MG_TP_CACHE.activeByTopic?.[tid] || '') : ''
-
-  if (activeSid && typeof sdk.host?.openSession === 'function') {
-    try {
-      await sdk.host.openSession(activeSid, { intent: 'tab', profile: 'default' })
-      MG_TP_CACHE.armedTopicId = ''
-      mgSyncTopicsRail()
-      return
-    } catch {
-      if (MG_TP_CACHE.activeByTopic) delete MG_TP_CACHE.activeByTopic[tid]
-    }
-  }
+  const key = mgTopicKey(tid)
+  if (!forceNew && mgTpActivatingKey === key) return
+  const gen = ++mgTpActivateGen
+  mgTpActivatingKey = key
 
   try {
+    if (!forceNew) {
+      if (!MG_TP_CACHE.loadedAt || MG_TP_CACHE.loading) {
+        await mgFetchTopics(false)
+      }
+      if (!MG_TP_CACHE.activeByTopic?.[key]) {
+        await mgFetchTopics(true)
+      }
+      if (gen !== mgTpActivateGen) return
+    }
+
+    const curSid = mgCurrentSessionFromState()
+    const plan = mgResolveTopicClickAction({
+      topicId: tid,
+      forceNew,
+      currentSessionId: curSid,
+      sessionsMap: MG_TP_CACHE.sessions,
+      activeByTopic: MG_TP_CACHE.activeByTopic,
+      lastGeneralSid: mgLastGeneralSid,
+      onChatSurface: mgIsOnChatSurface()
+    })
+
+    if (plan.action === 'noop') {
+      MG_TP_CACHE.armedTopicId = ''
+      if (!tid && plan.sessionId) mgLastGeneralSid = plan.sessionId
+      mgSyncTopicsRail()
+      mgFocusTopicComposer()
+      return
+    }
+
+    if (plan.action === 'open' && plan.sessionId) {
+      try {
+        if (typeof sdk.host?.openSession === 'function') {
+          await sdk.host.openSession(plan.sessionId, { intent: 'tab', profile: 'default' })
+        } else {
+          sdk.host?.navigate?.(`/${encodeURIComponent(plan.sessionId)}`)
+        }
+        MG_TP_CACHE.armedTopicId = ''
+        if (!tid) mgLastGeneralSid = plan.sessionId
+        mgSyncTopicsRail()
+        return
+      } catch (err) {
+        if (gen !== mgTpActivateGen || mgIsSupersededOpenError(err)) return
+        await mgFetchTopics(true)
+        if (gen !== mgTpActivateGen) return
+        const stillSid = String(MG_TP_CACHE.activeByTopic?.[key] || '').trim()
+        if (stillSid) {
+          sdk.host?.navigate?.(`/${encodeURIComponent(stillSid)}`)
+          if (!tid) mgLastGeneralSid = stillSid
+          mgSyncTopicsRail()
+          return
+        }
+      }
+    }
+
     await sdk.host?.request?.('plugin.hermes-topics.arm_next', { profile: 'default', topic_id: tid }, 6000)
     MG_TP_CACHE.armedTopicId = tid
 
@@ -985,9 +1142,9 @@ async function mgActivateTopic(topicId, forceNew = false) {
     if (storedId) {
       if (tid) {
         const topic = MG_TP_CACHE.topics.find(t => t.id === tid)
-        await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: storedId, topic_id: tid }, 6000).catch(() => null)
+        await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: storedId, topic_id: tid, set_active: true }, 6000).catch(() => null)
         if (runtimeId && runtimeId !== storedId) {
-          await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: runtimeId, topic_id: tid }, 6000).catch(() => null)
+          await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: runtimeId, topic_id: tid, set_active: false }, 6000).catch(() => null)
         }
         MG_TP_CACHE.activeByTopic[tid] = storedId
         MG_TP_CACHE.sessions[storedId] = tid
@@ -995,8 +1152,13 @@ async function mgActivateTopic(topicId, forceNew = false) {
         if (topic?.name && runtimeId) {
           await sdk.host?.request?.('session.title', { profile: 'default', session_id: runtimeId, title: `${topic.name}` }, 6000).catch(() => null)
         }
-      } else if (runtimeId) {
-        await sdk.host?.request?.('session.title', { profile: 'default', session_id: runtimeId, title: 'Général' }, 6000).catch(() => null)
+      } else {
+        await sdk.host?.request?.('plugin.hermes-topics.bind', { profile: 'default', session_id: storedId, topic_id: 'general', set_active: true }, 6000).catch(() => null)
+        MG_TP_CACHE.activeByTopic.general = storedId
+        mgLastGeneralSid = storedId
+        if (runtimeId) {
+          await sdk.host?.request?.('session.title', { profile: 'default', session_id: runtimeId, title: 'Général' }, 6000).catch(() => null)
+        }
       }
 
       MG_TP_CACHE.armedTopicId = ''
@@ -1010,6 +1172,8 @@ async function mgActivateTopic(topicId, forceNew = false) {
     }
   } catch {
     // Fallback below
+  } finally {
+    if (mgTpActivateGen === gen) mgTpActivatingKey = ''
   }
 
   sdk.host?.navigate?.('/')
@@ -1190,6 +1354,9 @@ function mgSyncTopicsRail() {
 
   document.documentElement.dataset.mgTopicsActive = '1'
   const curSid = mgCurrentSessionFromState()
+  if (curSid && !MG_TP_CACHE.sessions?.[curSid]) {
+    mgLastGeneralSid = curSid
+  }
   const activeTid = mgActiveTopicForSession(curSid, MG_TP_CACHE.sessions, curSid ? '' : MG_TP_CACHE.armedTopicId)
   mgSyncTopicVisuals(activeTid)
   mgSyncTopHeader(true, activeTid)
